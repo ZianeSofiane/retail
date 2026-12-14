@@ -1,0 +1,114 @@
+services:
+  mongo:
+    image: mongo:8
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  mongo-express:
+    image: mongo-express
+    ports:
+      - "8181:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
+    depends_on:
+      - mongo
+
+  kafka:
+    image: apache/kafka:4.1.1
+    ports:
+      - "9192:9192"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:9192,CONTROLLER://:9193
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9192
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9193
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+  catalog-service:
+    profiles: ["services"]
+    build:
+      context: ./backend
+      args:
+        SERVICE: catalog-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/catalog
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: [mongo, kafka]
+
+  inventory-service:
+    profiles: ["services"]
+    build:
+      context: ./backend
+      args:
+        SERVICE: inventory-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/inventory
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: [mongo, kafka]
+
+  order-service:
+    profiles: ["services"]
+    build:
+      context: ./backend
+      args:
+        SERVICE: order-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/orders
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: [mongo, kafka]
+
+  payment-service:
+    profiles: ["services"]
+    build:
+      context: ./backend
+      args:
+        SERVICE: payment-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/payments
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: [mongo, kafka]
+
+  notification-service:
+    profiles: ["services"]
+    build:
+      context: ./backend
+      args:
+        SERVICE: notification-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/notifications
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: [mongo, kafka]
+
+  analytics-service:
+    profiles: ["services"]
+    build:
+      context: ./backend
+      args:
+        SERVICE: analytics-service
+    ports:
+      - "8086:8086"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/analytics
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: [mongo, kafka]
+
+volumes:
+  mongo-data:
