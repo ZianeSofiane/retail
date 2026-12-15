@@ -18,6 +18,12 @@ Each service owns its database; other services should communicate through APIs
 or events instead of accessing it directly. The shared MongoDB instance is for
 local development, not a shared application database.
 
+The frontend storefront uses sample products, stock, cart contents and order
+tracking. Its cart is held in browser memory; checkout and live tracking are
+not connected to the backend.
+The storefront uses Tailwind CSS and supports light and dark themes. It starts
+with the system preference and saves the selected theme in local storage.
+
 ## Run locally
 
 Prerequisites: Docker and Docker Compose. To run services outside Docker, also
