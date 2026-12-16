@@ -17,6 +17,7 @@ services:
 
   kafka:
     image: apache/kafka:4.1.1
+    container_name: kafka
     ports:
       - "9192:9192"
     environment:
@@ -31,6 +32,21 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    networks:
+      - kafka-network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      - kafka
+    networks:
+      - kafka-network
 
   catalog-service:
     profiles: ["services"]
@@ -112,3 +128,7 @@ services:
 
 volumes:
   mongo-data:
+
+networks:
+  kafka-network:
+    driver: bridge

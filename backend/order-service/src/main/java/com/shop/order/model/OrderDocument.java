@@ -1,0 +1,25 @@
+package com.shop.order.model;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+@Document(collection = "orders")
+public record OrderDocument(
+        @Id String id,
+        String customerId,
+        List<OrderItemDocument> items,
+        BigDecimal totalAmount,
+        String currency,
+        String status,
+        Instant createdAt
+) {
+    public record OrderItemDocument(
+            String productId,
+            String productName,
+            int quantity,
+            BigDecimal unitPrice
+    ) {}
+}
