@@ -12,8 +12,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderService {
@@ -72,4 +76,41 @@ public class OrderService {
 
         return savedOrder;
     }
+
+    public OrderDocument getOrderById(String id) {
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Commande introuvable : " + id
+                ));
+    }
+
+    public void markStockReserved(String orderId) {
+        orderRepository.findById(orderId).ifPresent(order -> {
+            orderRepository.save(order.withStatus("STOCK_RESERVED"));
+            log.info("Commande [orderId={}] passée au statut STOCK_RESERVED", orderId);
+        });
+    }
+
+    public void markStockRejected(String orderId, String reason) {
+        orderRepository.findById(orderId).ifPresent(order -> {
+            orderRepository.save(order.withStatus("CANCELLED"));
+            log.warn("Commande [orderId={}] annulée (stock refusé: {})", orderId, reason);
+        });
+    }
+
+    public void markPaid(String orderId, String paymentId) {
+        orderRepository.findById(orderId).ifPresent(order -> {
+            orderRepository.save(order.withStatus("PAID"));
+            log.info("Commande [orderId={}] passée au statut PAID [paymentId={}]", orderId, paymentId);
+        });
+    }
+
+    public void markPaymentFailed(String orderId, String reason) {
+        orderRepository.findById(orderId).ifPresent(order -> {
+            orderRepository.save(order.withStatus("PAYMENT_FAILED"));
+            log.warn("Commande [orderId={}] en échec paiement: {}", orderId, reason);
+        });
+    }
+
 }

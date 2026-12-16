@@ -16,6 +16,19 @@ public record OrderDocument(
         String status,
         Instant createdAt
 ) {
+
+    public OrderDocument withStatus(String newStatus) {
+        return new OrderDocument(
+                this.id,
+                this.customerId,
+                this.items,
+                this.totalAmount,
+                this.currency,
+                newStatus,
+                this.createdAt
+        );
+    }
+
     public record OrderItemDocument(
             String productId,
             String productName,

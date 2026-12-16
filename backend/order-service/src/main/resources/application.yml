@@ -7,7 +7,6 @@ spring:
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9192}
     producer:
-      #key-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: all
@@ -15,6 +14,15 @@ spring:
       properties:
         enable.idempotence: true
         spring.json.add.type.headers: false
+    consumer:
+      group-id: order-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+        spring.json.value.default.type: tools.jackson.databind.JsonNode
+        spring.json.use.type.headers: false
   mongodb:
     uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/orders}
 
@@ -22,3 +30,5 @@ app:
   kafka:
     topics:
       orders-events: orders.events
+      inventory-events: inventory.events
+      payment-events: payment.events
