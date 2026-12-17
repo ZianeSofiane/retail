@@ -50,6 +50,7 @@ public class InventoryService {
 
     public void processOrderCreated(OrderCreated event) {
         Reservation reservation = inTransaction(() -> reserve(event));
+        log.info("[orderId={}] [INVENTORY] Reservation state is {}", event.orderId(), reservation.state());
         if ("RESERVED".equals(reservation.state())) {
             producer.publishStockReserved(new StockReserved(reservation.eventId(), reservation.orderId(),
                     reservation.customerId(), reservation.items(), reservation.createdAt())).join();
@@ -132,7 +133,9 @@ public class InventoryService {
             return true;
         });
         if (changed) {
-            log.info(paid ? "Stock confirmé [orderId={}]" : "Stock libéré après échec du paiement [orderId={}]", orderId);
+            log.info("[orderId={}] [INVENTORY] Reservation state changed to {}", orderId, paid ? "CONFIRMED" : "RELEASED");
+        } else {
+            log.info("[orderId={}] [INVENTORY] Duplicate payment outcome; reservation state unchanged", orderId);
         }
     }
 

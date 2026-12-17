@@ -22,17 +22,17 @@ public class OrderProducer {
     public CompletableFuture<SendResult<String, OrderCreated>> publishOrderCreated(
             OrderCreated event
     ) {
-        log.info("Publication de OrderCreated [orderId={}] sur le topic {}", event.orderId(), ordersEventsTopic);
+        log.info("[orderId={}] [ORDER] Publishing OrderCreated to topic={}", event.orderId(), ordersEventsTopic);
 
         return kafkaTemplate.send(ordersEventsTopic, event.orderId(), event)
                 .whenComplete((result, ex) -> {
                     if (ex != null) {
-                        log.error("Échec de publication de OrderCreated [orderId={}]", event.orderId(), ex);
+                        log.error("[orderId={}] [ORDER] Failed to publish OrderCreated", event.orderId(), ex);
                         return;
                     }
                     var metadata = result.getRecordMetadata();
                     log.info(
-                            "OrderCreated publié [orderId={}, topic={}, partition={}, offset={}]",
+                            "[orderId={}] [ORDER] Published OrderCreated topic={} partition={} offset={}",
                             event.orderId(),
                             metadata.topic(),
                             metadata.partition(),

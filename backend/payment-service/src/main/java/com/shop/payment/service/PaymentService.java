@@ -38,7 +38,7 @@ public class PaymentService {
                 .setOnInsert("eventPublished", false);
         var result = mongo.upsert(Query.query(Criteria.where("_id").is(event.orderId())), insert, PaymentDocument.class);
         if (result.getUpsertedId() != null) {
-            log.info("Paiement en attente [orderId={}]", event.orderId());
+            log.info("[orderId={}] [PAYMENT] Payment state changed to PENDING", event.orderId());
         }
     }
 
@@ -53,7 +53,7 @@ public class PaymentService {
                 Query.query(criteria),
                 update, FindAndModifyOptions.options().returnNew(true), PaymentDocument.class);
         if (payment != null) {
-            log.info("Décision de paiement enregistrée [orderId={}, status={}]", orderId, status);
+            log.info("[orderId={}] [PAYMENT] Payment state changed to {}", orderId, status);
             return payment;
         }
         payment = mongo.findById(orderId, PaymentDocument.class);

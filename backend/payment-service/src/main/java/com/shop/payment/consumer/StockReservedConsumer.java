@@ -31,13 +31,17 @@ public class StockReservedConsumer {
     ) {
         if (!payload.hasNonNull("reservedAt")) {
             if (!payload.hasNonNull("reason")) {
-                log.warn("Événement inventaire non reconnu, paiement ignoré : {}", payload);
+                log.warn("[orderId={}] [PAYMENT] Unrecognized inventory event, payment ignored: {}",
+                        payload.path("orderId").asString("unknown"), payload);
+            } else {
+                log.info("[orderId={}] [PAYMENT] Received StockRejected; payment not created",
+                        payload.path("orderId").asString("unknown"));
             }
             return;
         }
         StockReserved event = jsonMapper.treeToValue(payload, StockReserved.class);
         log.info(
-                "StockReserved reçu par payment-service [orderId={}, partition={}, offset={}]",
+                "[orderId={}] [PAYMENT] Received StockReserved partition={} offset={}",
                 event.orderId(),
                 partition,
                 offset

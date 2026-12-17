@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.shop.inventory.event.OrderCreated;
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.MongoTransactionManager;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
@@ -104,8 +108,22 @@ class InventoryTransactionTests {
     @Test
     void releasesFailedPaymentOnlyOnce() {
         inventory.processOrderCreated(order("a", item("two", 2)));
-        inventory.finishPayment("a", false);
-        inventory.finishPayment("a", false);
+        var logger = (Logger) LoggerFactory.getLogger(InventoryService.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            inventory.finishPayment("a", false);
+            inventory.finishPayment("a", false);
+            var messages = appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertEquals(1, messages.stream()
+                    .filter("[orderId=a] [INVENTORY] Reservation state changed to RELEASED"::equals).count());
+            assertEquals(1, messages.stream()
+                    .filter("[orderId=a] [INVENTORY] Duplicate payment outcome; reservation state unchanged"::equals).count());
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
         assertEquals(new Stock("two", 3, 3), mongo.findById("two", Stock.class));
     }
 }

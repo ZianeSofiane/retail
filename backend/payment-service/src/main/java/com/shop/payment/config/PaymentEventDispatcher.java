@@ -29,7 +29,7 @@ public class PaymentEventDispatcher {
             try {
                 payments.publishOutcome(payment);
             } catch (RuntimeException ex) {
-                log.error("Échec publication paiement, nouvelle tentative [orderId={}]", payment.orderId(), ex);
+                log.error("[orderId={}] [PAYMENT] Payment event publication failed; will retry", payment.orderId(), ex);
             }
         }
     }

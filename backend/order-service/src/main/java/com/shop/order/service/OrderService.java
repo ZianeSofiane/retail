@@ -57,6 +57,7 @@ public class OrderService {
                 false
         ));
 
+        log.info("[orderId={}] [ORDER] Order state changed to CREATED", savedOrder.id());
         return savedOrder;
     }
 
@@ -111,7 +112,12 @@ public class OrderService {
     }
 
     private void transition(String orderId, String target, String... from) {
-        mongo.updateFirst(Query.query(Criteria.where("_id").is(orderId).and("status").in((Object[]) from)),
+        var result = mongo.updateFirst(Query.query(Criteria.where("_id").is(orderId).and("status").in((Object[]) from)),
                 new Update().set("status", target), OrderDocument.class);
+        if (result.getModifiedCount() > 0) {
+            log.info("[orderId={}] [ORDER] Order state changed to {}", orderId, target);
+        } else {
+            log.info("[orderId={}] [ORDER] Order state unchanged; transition to {} not applied", orderId, target);
+        }
     }
 }

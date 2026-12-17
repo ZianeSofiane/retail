@@ -44,14 +44,14 @@ public class InventoryProducer {
         return kafkaTemplate.send(message)
                 .whenComplete((result, ex) -> {
                     if (ex != null) {
-                        log.error("Échec publication {} [orderId={}]", eventType, orderId, ex);
+                        log.error("[orderId={}] [INVENTORY] Failed to publish {}", orderId, eventType, ex);
                         return;
                     }
                     var meta = result.getRecordMetadata();
                     log.info(
-                            "{} publié [orderId={}, topic={}, partition={}, offset={}]",
-                            eventType,
+                            "[orderId={}] [INVENTORY] Published {} topic={} partition={} offset={}",
                             orderId,
+                            eventType,
                             meta.topic(),
                             meta.partition(),
                             meta.offset()

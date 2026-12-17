@@ -29,7 +29,7 @@ public class OrderEventDispatcher {
             try {
                 orders.publishPendingOrder(order);
             } catch (RuntimeException ex) {
-                log.error("Order event publication failed; will retry [orderId={}]", order.id(), ex);
+                log.error("[orderId={}] [ORDER] Order event publication failed; will retry", order.id(), ex);
             }
         }
     }

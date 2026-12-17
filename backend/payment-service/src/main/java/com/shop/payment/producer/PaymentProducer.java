@@ -44,14 +44,14 @@ public class PaymentProducer {
         return kafkaTemplate.send(message)
                 .whenComplete((result, ex) -> {
                     if (ex != null) {
-                        log.error("Échec publication {} [orderId={}]", eventType, orderId, ex);
+                        log.error("[orderId={}] [PAYMENT] Failed to publish {}", orderId, eventType, ex);
                         return;
                     }
                     var meta = result.getRecordMetadata();
                     log.info(
-                            "{} publié [orderId={}, topic={}, partition={}, offset={}]",
-                            eventType,
+                            "[orderId={}] [PAYMENT] Published {} topic={} partition={} offset={}",
                             orderId,
+                            eventType,
                             meta.topic(),
                             meta.partition(),
                             meta.offset()

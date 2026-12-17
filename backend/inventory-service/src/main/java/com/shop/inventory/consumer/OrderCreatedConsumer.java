@@ -27,7 +27,7 @@ public class OrderCreatedConsumer {
             @Header(KafkaHeaders.OFFSET) long offset
     ) {
         log.info(
-                "OrderCreated reçu par inventory-service [orderId={}, partition={}, offset={}]",
+                "[orderId={}] [INVENTORY] Received OrderCreated partition={} offset={}",
                 event.orderId(),
                 partition,
                 offset

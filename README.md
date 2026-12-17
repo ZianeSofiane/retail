@@ -99,6 +99,9 @@ historical orders. New orders are saved with a pending event and retried until
 Kafka acknowledges publication. Inventory records reservations transactionally
 and republishes the same result when delivery is retried. Consumer retries can
 block a partition until the underlying problem is resolved; inspect service logs.
+Kafka and lifecycle log messages use `[orderId=<id>] [ORDER|INVENTORY|PAYMENT]`
+to make it easier to follow an order across services. Duplicate or rejected
+transitions are logged as unchanged rather than as successful state changes.
 
 If you already ran the previous scaffold, Compose will recreate Kafka to apply
 its new listeners. Kafka data was not persisted in that setup and will be lost
