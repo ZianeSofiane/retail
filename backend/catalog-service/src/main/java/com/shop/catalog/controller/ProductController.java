@@ -29,7 +29,7 @@ public class ProductController {
                 throw new IllegalStateException("Missing or invalid inventory for product " + product.id());
             }
             return new ProductResponse(product.id(), product.name(), product.category(), product.price(), available,
-                    product.image(), product.sortOrder());
+                    product.image(), product.sortOrder(), product.attributes());
         }).toList();
     }
 }

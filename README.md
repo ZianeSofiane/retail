@@ -29,6 +29,10 @@ stock excludes outstanding reservations; adding to the cart does not reserve
 it. The catalog and storefront fail closed if inventory cannot be read, and
 the storefront refreshes every five seconds. Stock can still change between
 refresh and checkout, so the order's final status is authoritative.
+The storefront offers optional shape, pattern and in-stock filters. Shape is
+shown for earrings; pattern choices come from matching catalog products.
+Products may omit the `attributes` object or either attribute. Demo attributes
+are illustrative and stored in `catalog.products.attributes`.
 
 The cart is held in browser memory. Checkout sends an order to the order
 service using an explicit customer ID. After checkout, the tracking card polls the order
@@ -68,7 +72,7 @@ Local MongoDB clients use `directConnection=true` because the replica-set
 hostname is reachable inside Docker but not necessarily on the host.
 
 Seed the catalog and inventory before starting the services (both commands are
-safe to repeat; existing documents are not overwritten):
+safe to repeat; existing product fields and inventory are not overwritten):
 
 ```sh
 docker compose exec -T mongo mongosh --quiet catalog < backend/catalog-service/seed-products.js
@@ -81,6 +85,8 @@ The inventory seed supplies quantities for the demo products only and never
 changes existing inventory. It does not reconcile older orders. Create an
 inventory record with appropriate quantities for each additional catalog
 product before making it available.
+Re-running the catalog seed also adds demo attributes to known demo products
+that have no `attributes` field; existing attribute objects are preserved.
 
 For an existing installation with the old `catalog.products.stock` field,
 first ensure every affected product has a valid inventory record. Then remove

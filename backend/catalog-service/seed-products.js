@@ -1,4 +1,4 @@
-// Run explicitly against the local catalog database; existing products are never modified.
+// Run explicitly against the local catalog database.
 const products = [
   ['collier-nymphea', 'Collier Nymphéa', 'Colliers', 48, 'product-3814.jpg'],
   ['boucles-leopard-rondes', 'Boucles Rondes Léopard', 'Boucles d’oreilles', 42, 'product-3808.jpg'],
@@ -19,13 +19,40 @@ const products = [
   ['azur', 'Boucles Teardrop Azur', 'Boucles d’oreilles', 48, 'azur.png'],
 ]
 
+// Demo attributes are illustrative and can be edited in MongoDB.
+const attributes = {
+  'collier-nymphea': { pattern: 'water lily' },
+  'boucles-leopard-rondes': { shape: 'round', pattern: 'leopard' },
+  'bague-nymphea': { pattern: 'water lily' },
+  'bague-zebre': { pattern: 'zebra' },
+  'boucles-leopard-rectangles': { shape: 'rectangle', pattern: 'leopard' },
+  'boucles-zebre-rondes': { shape: 'round', pattern: 'zebra' },
+  'bague-leopard': { pattern: 'leopard' },
+  'boucles-zebre-dorees': { pattern: 'zebra' },
+  'collier-paysage': { pattern: 'landscape' },
+  'boucles-fleurs-rouges': { pattern: 'flowers' },
+  'boucles-paysage': { pattern: 'landscape' },
+  'bague-nuit-etoilee': { pattern: 'starry night' },
+  'bague-fleur': { pattern: 'flowers' },
+  'coquelicots': { pattern: 'flowers' },
+  'nuit-etoilee': { pattern: 'starry night' },
+  'tournesols': { pattern: 'sunflowers' },
+  'azur': { shape: 'drop', pattern: 'azure' },
+}
+
 let inserted = 0
+let enriched = 0
 products.forEach(([id, name, category, price, image], sortOrder) => {
   const result = db.products.updateOne(
     { _id: id },
-    { $setOnInsert: { name, category, price, image, sortOrder } },
+    { $setOnInsert: { name, category, price, image, sortOrder, attributes: attributes[id] } },
     { upsert: true },
   )
   inserted += result.upsertedCount
+  const resultAttributes = db.products.updateOne(
+    { _id: id, attributes: { $exists: false } },
+    { $set: { attributes: attributes[id] } },
+  )
+  enriched += resultAttributes.modifiedCount
 })
-print(`Inserted ${inserted} of ${products.length} demo products; existing products were preserved.`)
+print(`Inserted ${inserted} products and added attributes to ${enriched} existing products; existing fields were preserved.`)

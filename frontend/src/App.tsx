@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { attributeOptions, filterProducts } from './catalogFilters'
 import { createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, PaymentRequestError, submitOrder } from './order'
 import type { OrderStatus } from './order'
 import frontPage from './assets/storefront/front-page.jpg'
@@ -13,6 +14,7 @@ type Product = {
   price: number
   stock: number
   image: string
+  attributes?: Record<string, unknown>
 }
 
 const images = import.meta.glob<string>('./assets/storefront/*.{jpg,png}', { eager: true, query: '?url', import: 'default' })
@@ -22,7 +24,7 @@ function parseProducts(data: unknown): Product[] {
   return data.map((item: unknown) => {
     if (typeof item !== 'object' || item === null) throw new Error('Invalid product')
     const product = item as Record<string, unknown>
-    const { id, name, category, price, stock, image } = product
+    const { id, name, category, price, stock, image, attributes } = product
     if (typeof id !== 'string' || typeof name !== 'string' || typeof category !== 'string' ||
         typeof price !== 'number' || !Number.isFinite(price) || price < 0 ||
         typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0 || typeof image !== 'string') {
@@ -30,11 +32,19 @@ function parseProducts(data: unknown): Product[] {
     }
     const imageUrl = images[`./assets/storefront/${image}`]
     if (!imageUrl) throw new Error(`Unknown product image: ${image}`)
-    return { id, name, category, price, stock, image: imageUrl }
+    const productAttributes = typeof attributes === 'object' && attributes !== null && !Array.isArray(attributes)
+      ? attributes as Record<string, unknown> : undefined
+    return { id, name, category, price, stock, image: imageUrl, attributes: productAttributes }
   })
 }
 
 const categories: Category[] = ['Tous', 'Bagues', 'Colliers', 'Bracelets', 'Boucles d’oreilles']
+const attributeLabels: Record<string, string> = {
+  round: 'Ronde', rectangle: 'Rectangle', diamond: 'Losange', drop: 'Goutte',
+  leopard: 'Léopard', zebra: 'Zèbre', 'water lily': 'Nymphéa', landscape: 'Paysage',
+  'starry night': 'Nuit étoilée', flowers: 'Fleurs', sunflowers: 'Tournesols', azure: 'Azur',
+}
+const attributeLabel = (value: string) => attributeLabels[value] ?? value
 const money = (amount: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(amount)
 
 function SearchIcon() {
@@ -173,6 +183,9 @@ function OrderTracking({ orderId, onTerminal }: { orderId: string, onTerminal: (
 function App() {
   const [category, setCategory] = useState<Category>('Tous')
   const [query, setQuery] = useState('')
+  const [shape, setShape] = useState('')
+  const [pattern, setPattern] = useState('')
+  const [inStock, setInStock] = useState(false)
   const [cart, setCart] = useState<Record<string, number>>({ coquelicots: 1, 'nuit-etoilee': 1 })
   const [cartOpen, setCartOpen] = useState(true)
   const [theme, setTheme] = useState(getInitialTheme)
@@ -220,10 +233,10 @@ function App() {
     }
   }, [theme])
 
-  const visibleProducts = useMemo(() => products.filter((product) =>
-    (category === 'Tous' || product.category === category) &&
-    product.name.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')),
-  ), [products, category, query])
+  const filters = useMemo(() => ({ category, query, shape, pattern, inStock }), [category, query, shape, pattern, inStock])
+  const visibleProducts = useMemo(() => filterProducts(products, filters), [products, filters])
+  const shapes = useMemo(() => attributeOptions(filterProducts(products, { ...filters, shape: '', pattern: '' }), 'shape'), [products, filters])
+  const patterns = useMemo(() => attributeOptions(filterProducts(products, { ...filters, pattern: '' }), 'pattern'), [products, filters])
   const cartItems = products.filter((product) => (cart[product.id] ?? 0) > 0)
   const itemCount = cartItems.reduce((sum, product) => sum + cart[product.id], 0)
   const total = cartItems.reduce((sum, product) => sum + product.price * cart[product.id], 0)
@@ -267,7 +280,15 @@ function App() {
 
   function selectCategory(next: Category) {
     setCategory(next)
+    setShape('')
+    setPattern('')
     document.getElementById('collection')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  function resetSecondaryFilters() {
+    setShape('')
+    setPattern('')
+    setInStock(false)
   }
 
   return (
@@ -309,8 +330,26 @@ function App() {
             <div className="category-list" aria-label="Filtrer par catégorie">
               {categories.map((item) => {
                 const count = item === 'Tous' ? products.length : products.filter((product) => product.category === item).length
-                return <button className={category === item ? 'category active' : 'category'} key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)}>{item} <span>({count})</span></button>
+                return <button className={category === item ? 'category active' : 'category'} key={item} type="button" aria-pressed={category === item} onClick={() => selectCategory(item)}>{item} <span>({count})</span></button>
               })}
+            </div>
+            <div className="secondary-filters" role="group" aria-label="Filtres de la collection">
+              {category === "Boucles d’oreilles" && <label>Forme
+                <select value={shape} onChange={(event) => setShape(event.target.value)}>
+                  <option value="">Toutes</option>
+                  {shape && !shapes.includes(shape) && <option value={shape}>{attributeLabel(shape)}</option>}
+                  {shapes.map((value) => <option key={value} value={value}>{attributeLabel(value)}</option>)}
+                </select>
+              </label>}
+              <label>Motif / thème
+                <select value={pattern} onChange={(event) => setPattern(event.target.value)}>
+                  <option value="">Tous</option>
+                  {pattern && !patterns.includes(pattern) && <option value={pattern}>{attributeLabel(pattern)}</option>}
+                  {patterns.map((value) => <option key={value} value={value}>{attributeLabel(value)}</option>)}
+                </select>
+              </label>
+              <label className="stock-filter"><input type="checkbox" checked={inStock} onChange={(event) => setInStock(event.target.checked)} /> En stock uniquement</label>
+              {(shape || pattern || inStock) && <button type="button" className="reset-filters" onClick={resetSecondaryFilters}>Réinitialiser les filtres</button>}
             </div>
             {catalogState === 'loading' ? <div className="empty-products" role="status">Chargement du catalogue…</div>
               : catalogState === 'error' ? <div className="empty-products" role="alert"><p>Impossible de charger le catalogue ou le stock. Vérifiez les services catalogue et inventaire.</p><button type="button" onClick={() => { setCatalogState('loading'); setCatalogAttempt((attempt) => attempt + 1) }}>Réessayer</button></div>
@@ -328,7 +367,7 @@ function App() {
                   </div>
                 </article>
               })}
-            </div> : <div className="empty-products"><p>Aucune création trouvée.</p><button type="button" onClick={() => { setCategory('Tous'); setQuery('') }}>Voir toute la collection</button></div>}
+            </div> : <div className="empty-products"><p>Aucune création trouvée.</p><button type="button" onClick={() => { setCategory('Tous'); setQuery(''); resetSecondaryFilters() }}>Voir toute la collection</button></div>}
           </section>
           <div className="shop-note"><span>✦</span> Chaque bijou est une petite œuvre d’art, créée avec soin.</div>
         </div>

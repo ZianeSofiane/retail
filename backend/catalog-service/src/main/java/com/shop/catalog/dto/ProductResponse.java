@@ -1,6 +1,7 @@
 package com.shop.catalog.dto;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 public record ProductResponse(
         String id,
@@ -9,5 +10,6 @@ public record ProductResponse(
         BigDecimal price,
         int stock,
         String image,
-        int sortOrder
+        int sortOrder,
+        Map<String, Object> attributes
 ) {}
