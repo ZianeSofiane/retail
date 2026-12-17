@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createOrderRequest, describeOrderStatus, fetchOrderStatus, submitOrder } from '../src/order.ts'
+import { createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, submitOrder } from '../src/order.ts'
 
 const products = [
   { id: 'bague', name: 'Bague Nymphéa', price: 38 },
@@ -73,4 +73,22 @@ test('describes actual order states without inventing steps', () => {
   assert.equal(describeOrderStatus('CANCELLED').label, 'Commande annulée')
   assert.equal(describeOrderStatus('PAYMENT_FAILED').label, 'Échec du paiement')
   assert.equal(describeOrderStatus('NEW_STATE').description, 'Statut reçu : NEW_STATE')
+})
+
+test('sends payment decisions for the selected order', async () => {
+  for (const action of ['confirm', 'fail'] as const) {
+    globalThis.fetch = async (input, init) => {
+      assert.equal(input, `/api/v1/payments/order%2F123/${action}`)
+      assert.equal(init?.method, 'POST')
+      return new Response('{}')
+    }
+    await decidePayment('order/123', action)
+  }
+  globalThis.fetch = async () => new Response('', { status: 404 })
+  await assert.rejects(decidePayment('order-123', 'confirm'), /404/)
+})
+
+test('stops polling only for terminal order states', () => {
+  for (const status of ['PAID', 'PAYMENT_FAILED', 'CANCELLED']) assert.equal(isTerminalOrderStatus(status), true)
+  for (const status of ['CREATED', 'STOCK_RESERVED', 'UNKNOWN']) assert.equal(isTerminalOrderStatus(status), false)
 })

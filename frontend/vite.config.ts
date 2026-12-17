@@ -9,12 +9,14 @@ export default defineConfig({
     proxy: {
       '/api/v1/products': process.env.VITE_CATALOG_TARGET || 'http://localhost:8081',
       '/api/v1/orders': process.env.VITE_ORDER_TARGET || 'http://localhost:8083',
+      '/api/v1/payments': process.env.VITE_PAYMENT_TARGET || 'http://localhost:8084',
     },
   },
   preview: {
     proxy: {
       '/api/v1/products': process.env.VITE_CATALOG_TARGET || 'http://localhost:8081',
       '/api/v1/orders': process.env.VITE_ORDER_TARGET || 'http://localhost:8083',
+      '/api/v1/payments': process.env.VITE_PAYMENT_TARGET || 'http://localhost:8084',
     },
   },
 })

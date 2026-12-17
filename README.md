@@ -33,11 +33,17 @@ refresh and checkout, so the order's final status is authoritative.
 The cart is held in browser memory. Checkout sends an order to the order
 service using an explicit customer ID. After checkout, the tracking card polls the order
 service for the latest order's current status every five seconds while the
-page remains open; it does not display event history or persist across reloads.
-Payment is simulated. Authentication, server-side price validation, checkout
+page remains open; it stops at a final status and does not display event history
+or persist across reloads. Once stock is reserved, a simulated payment dialog
+offers Pay or Cancel. A decision is saved to `payments.payments`; an outbox
+dispatcher retries publication until Kafka acknowledges it. Repeating the same
+decision is safe; an opposite decision returns HTTP 409. Order tracking and
+stock release are asynchronous. Payment is simulated. Authentication, server-side price validation, checkout
 idempotency keys, reservation expiry and recovery after lost Kafka data are
 not implemented. An order can be saved even if the request fails, so check the
-order service before retrying. This is not a production-ready checkout.
+order service before retrying. Abandoning or reloading the page can leave a
+reservation pending because tracking is in-memory and reservations do not
+expire. This is not a production-ready checkout.
 The storefront uses Tailwind CSS and supports light and dark themes. It starts
 with the system preference and saves the selected theme in local storage.
 
@@ -129,16 +135,23 @@ npm run dev
 ```
 
 The Vite development and preview servers proxy `/api/v1/products` to
-`http://localhost:8081` and `/api/v1/orders` to `http://localhost:8083`.
-Set `VITE_CATALOG_TARGET` or `VITE_ORDER_TARGET` before starting Vite to use
+`http://localhost:8081`, `/api/v1/orders` to `http://localhost:8083`, and
+`/api/v1/payments` to `http://localhost:8084`.
+Set `VITE_CATALOG_TARGET`, `VITE_ORDER_TARGET`, or `VITE_PAYMENT_TARGET` before starting Vite to use
 different service origins. In a separate production deployment, configure the
-web server or gateway to proxy both paths to their services. Product
+web server or gateway to proxy these paths to their services. Product
 images remain frontend assets; the database stores their filenames, which must
 match files under `frontend/src/assets/storefront/`.
 
 The catalog calls inventory at `http://localhost:8082` by default; override
 `APP_INVENTORY_BASE_URL` when running services on different hosts. Docker
 Compose supplies the container address automatically.
+
+The existing isolated topic `payment.reservations.v1` carries both
+`PaymentCompleted` and `PaymentFailed`. `POST /api/v1/payments/{orderId}/confirm`
+or `/fail` records the decision; a 404 may mean the payment consumer has not
+created the pending payment yet, so retry. Once an outcome is recorded, it
+cannot be reversed. Payment endpoints permit CORS from `http://localhost:5173`.
 
 Run backend tests from `backend/` with `./mvnw test`. Stop the Compose services
 with `docker compose --profile services down`; MongoDB data remains in its

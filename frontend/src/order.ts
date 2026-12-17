@@ -47,6 +47,26 @@ export type OrderStatus = {
   status: string
 }
 
+export function isTerminalOrderStatus(status: string): boolean {
+  return status === 'PAID' || status === 'PAYMENT_FAILED' || status === 'CANCELLED'
+}
+
+export class PaymentRequestError extends Error {
+  status: number
+  constructor(status: number) {
+    super(`Payment request failed: ${status}`)
+    this.status = status
+  }
+}
+
+export async function decidePayment(id: string, action: 'confirm' | 'fail', signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`/api/v1/payments/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST',
+    signal,
+  })
+  if (!response.ok) throw new PaymentRequestError(response.status)
+}
+
 export async function fetchOrderStatus(id: string, signal?: AbortSignal): Promise<OrderStatus> {
   const response = await fetch(`/api/v1/orders/${encodeURIComponent(id)}`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`Order status request failed: ${response.status}`)
@@ -61,7 +81,7 @@ export async function fetchOrderStatus(id: string, signal?: AbortSignal): Promis
 export function describeOrderStatus(status: string): { label: string; description: string } {
   switch (status) {
     case 'CREATED': return { label: 'Commande créée', description: 'Votre commande a été enregistrée.' }
-    case 'STOCK_RESERVED': return { label: 'Stock réservé', description: 'Le stock a été réservé pour votre commande.' }
+    case 'STOCK_RESERVED': return { label: 'Stock réservé', description: 'Le stock est réservé en attendant votre décision de paiement.' }
     case 'PAID': return { label: 'Paiement accepté', description: 'Le paiement de votre commande a été confirmé.' }
     case 'CANCELLED': return { label: 'Commande annulée', description: 'Le stock demandé n’a pas pu être réservé.' }
     case 'PAYMENT_FAILED': return { label: 'Échec du paiement', description: 'Le paiement de votre commande a échoué.' }

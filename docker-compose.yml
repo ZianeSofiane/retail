@@ -127,9 +127,13 @@ services:
     ports:
       - "8084:8084"
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/payments
+      SPRING_MONGODB_URI: mongodb://mongo:27017/payments?directConnection=true
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    depends_on: [mongo, kafka]
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_started
     networks: [default, kafka-network]
 
   notification-service:

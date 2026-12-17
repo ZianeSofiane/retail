@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
+@Slf4j
 public class InventoryService {
     private final MongoTemplate mongo;
     private final TransactionTemplate transactions;
@@ -105,7 +107,7 @@ public class InventoryService {
     }
 
     public void finishPayment(String orderId, boolean paid) {
-        inTransaction(() -> {
+        boolean changed = inTransaction(() -> {
             Reservation reservation = mongo.findById(orderId, Reservation.class);
             if (reservation == null) {
                 throw new IllegalStateException("Payment received without reservation: " + orderId);
@@ -115,7 +117,7 @@ public class InventoryService {
                 if (!expected.equals(reservation.state())) {
                     throw new IllegalStateException("Conflicting payment outcome for order " + orderId);
                 }
-                return null;
+                return false;
             }
             for (var item : reservation.quantities().entrySet()) {
                 Update update = new Update().inc(paid ? "onHand" : "available",
@@ -127,8 +129,11 @@ public class InventoryService {
             }
             mongo.updateFirst(Query.query(Criteria.where("_id").is(orderId).and("state").is("RESERVED")),
                     new Update().set("state", paid ? "CONFIRMED" : "RELEASED"), Reservation.class);
-            return null;
+            return true;
         });
+        if (changed) {
+            log.info(paid ? "Stock confirmé [orderId={}]" : "Stock libéré après échec du paiement [orderId={}]", orderId);
+        }
     }
 
     private <T> T inTransaction(Supplier<T> operation) {

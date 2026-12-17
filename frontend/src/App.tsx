@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createOrderRequest, describeOrderStatus, fetchOrderStatus, submitOrder } from './order'
+import { createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, PaymentRequestError, submitOrder } from './order'
 import type { OrderStatus } from './order'
 import frontPage from './assets/storefront/front-page.jpg'
 import './App.css'
@@ -55,9 +55,58 @@ function getInitialTheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function OrderTracking({ orderId }: { orderId: string }) {
+function PaymentDialog({ orderId, onAccepted }: { orderId: string, onAccepted: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const actionRef = useRef(false)
+  const [action, setAction] = useState<'confirm' | 'fail' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+
+  async function choose(next: 'confirm' | 'fail') {
+    if (actionRef.current || (action && action !== next)) return
+    actionRef.current = true
+    setAction(next)
+    setBusy(true)
+    setError('')
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
+    try {
+      await decidePayment(orderId, next, controller.signal)
+      onAccepted()
+    } catch (reason) {
+      console.error('Impossible de confirmer la décision de paiement.', reason)
+      if (reason instanceof PaymentRequestError && (reason.status === 404 || reason.status === 422)) {
+        setAction(null)
+        setError(reason.status === 404 ? 'Le paiement est en cours de préparation. Réessayez dans quelques secondes.' : 'Le montant est invalide. Annulez le paiement pour libérer le stock.')
+      } else {
+        setError('La décision n’a pas été confirmée. Elle a peut-être été enregistrée ; réessayez la même action dans quelques secondes.')
+      }
+    } finally {
+      clearTimeout(timeout)
+      actionRef.current = false
+      setBusy(false)
+    }
+  }
+
+  return <dialog ref={dialog} className="payment-dialog" aria-labelledby="payment-title" onCancel={(event) => event.preventDefault()}>
+    <h2 id="payment-title">Paiement de votre commande</h2>
+    <p>Votre article est réservé. Choisissez de payer ou d’annuler le paiement. Ceci est une simulation.</p>
+    {error && <p className="payment-error" role="alert">{error}</p>}
+    <div className="payment-actions">
+      <button type="button" disabled={busy || action === 'fail'} onClick={() => void choose('confirm')}>{busy && action === 'confirm' ? 'Envoi…' : 'Payer'}</button>
+      <button type="button" disabled={busy || action === 'confirm'} onClick={() => void choose('fail')}>{busy && action === 'fail' ? 'Envoi…' : 'Annuler le paiement'}</button>
+    </div>
+  </dialog>
+}
+
+function OrderTracking({ orderId, onTerminal }: { orderId: string, onTerminal: () => void }) {
   const [order, setOrder] = useState<OrderStatus | null>(null)
   const [error, setError] = useState(false)
+  const [paymentAccepted, setPaymentAccepted] = useState(false)
 
   useEffect(() => {
     if (!orderId) return
@@ -69,18 +118,21 @@ function OrderTracking({ orderId }: { orderId: string }) {
     async function refresh() {
       controller = new AbortController()
       requestTimer = setTimeout(() => controller.abort(), 10000)
+      let terminal = false
       try {
         const updated = await fetchOrderStatus(orderId, controller.signal)
         if (!active) return
         setOrder(updated)
         setError(false)
+        terminal = isTerminalOrderStatus(updated.status)
+        if (terminal) onTerminal()
       } catch (reason) {
         if (!active) return
         console.error('Impossible de récupérer le statut de la commande.', reason)
         setError(true)
       } finally {
         clearTimeout(requestTimer)
-        if (active) pollTimer = setTimeout(refresh, 5000)
+        if (active && !terminal) pollTimer = setTimeout(refresh, 5000)
       }
     }
 
@@ -91,11 +143,12 @@ function OrderTracking({ orderId }: { orderId: string }) {
       clearTimeout(pollTimer)
       clearTimeout(requestTimer)
     }
-  }, [orderId])
+  }, [orderId, onTerminal])
 
   const currentOrder = order?.id === orderId ? order : null
   const details = currentOrder ? describeOrderStatus(currentOrder.status) : null
-  return <section className="panel tracking-panel" aria-labelledby="tracking-title">
+  const terminal = currentOrder ? isTerminalOrderStatus(currentOrder.status) : false
+  return <><section className="panel tracking-panel" aria-labelledby="tracking-title">
     <div className="panel-heading tracking-heading">
       <div><span className="panel-eyebrow">DE L’ATELIER À CHEZ VOUS</span><h2 id="tracking-title">Suivi de commande</h2></div>
     </div>
@@ -107,10 +160,14 @@ function OrderTracking({ orderId }: { orderId: string }) {
         </div>}
         {!details && !error && <p role="status">Chargement du statut…</p>}
         {error && <p className="tracking-error" role="alert">Impossible d’actualiser le statut. {details ? 'Le statut affiché peut être obsolète. ' : ''}Nouvelle tentative automatique dans quelques secondes.</p>}
-        <p className="tracking-note">Actualisation automatique toutes les 5 secondes.</p>
+        {paymentAccepted && !terminal && <p className="tracking-note" role="status">Décision enregistrée. Mise à jour de la commande en cours…</p>}
+        {!terminal && <p className="tracking-note">Actualisation automatique toutes les 5 secondes.</p>}
       </>}
     </div>
   </section>
+  {currentOrder?.status === 'STOCK_RESERVED' && !paymentAccepted &&
+    <PaymentDialog orderId={orderId} onAccepted={() => setPaymentAccepted(true)} />}
+  </>
 }
 
 function App() {
@@ -125,7 +182,9 @@ function App() {
   const [customerId, setCustomerId] = useState('')
   const [checkoutState, setCheckoutState] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
   const [orderId, setOrderId] = useState('')
+  const [trackingComplete, setTrackingComplete] = useState(true)
   const submitting = useRef(false)
+  const setTrackingCompleteTrue = useCallback(() => setTrackingComplete(true), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -188,12 +247,13 @@ function App() {
 
   async function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting.current || !customerId.trim() || cartItems.length === 0 || catalogState !== 'ready' || unavailableCart) return
+    if (submitting.current || !trackingComplete || !customerId.trim() || cartItems.length === 0 || catalogState !== 'ready' || unavailableCart) return
     submitting.current = true
     setCheckoutState('submitting')
     try {
       const request = createOrderRequest(customerId, cartItems, cart)
       const id = await submitOrder(request)
+      setTrackingComplete(false)
       setOrderId(id)
       setCart({})
       setCheckoutState('success')
@@ -285,14 +345,15 @@ function App() {
             <form onSubmit={checkout} className="checkout-form">
               <label htmlFor="customer-id">Identifiant client</label>
               <input id="customer-id" type="text" required value={customerId} disabled={checkoutState === 'submitting'} onChange={(event) => setCustomerId(event.target.value)} placeholder="Ex. cust-001" />
-              <button type="submit" className="checkout-button" disabled={checkoutState === 'submitting' || catalogState !== 'ready' || unavailableCart || cartItems.length === 0 || !customerId.trim()}>{checkoutState === 'submitting' ? 'Envoi en cours…' : 'Commander'}</button>
+              <button type="submit" className="checkout-button" disabled={checkoutState === 'submitting' || !trackingComplete || catalogState !== 'ready' || unavailableCart || cartItems.length === 0 || !customerId.trim()}>{checkoutState === 'submitting' ? 'Envoi en cours…' : 'Commander'}</button>
             </form>
             {checkoutState === 'success' && <p className="checkout-success" role="status">Commande créée : {orderId}. Son traitement est en cours.</p>}
             {checkoutState === 'error' && <p className="checkout-error" role="alert">La réponse n’a pas confirmé la commande. Elle a peut-être été enregistrée : vérifiez avant de réessayer pour éviter un doublon.</p>}
+            {!trackingComplete && <p className="demo-caption">Terminez la commande en cours avant d’en créer une autre.</p>}
             <p className="demo-caption">Le stock est réservé après la création de la commande. Les prix restent indicatifs.</p>
           </section>}
 
-          <OrderTracking key={orderId} orderId={orderId} />
+          <OrderTracking key={orderId} orderId={orderId} onTerminal={setTrackingCompleteTrue} />
           <p className="sidebar-note">Merci de soutenir l’artisanat et les créations faites main.</p>
         </aside>
       </main>
