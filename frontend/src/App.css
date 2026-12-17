@@ -43,7 +43,6 @@
 .product-image { @apply relative aspect-square overflow-hidden bg-amber-100 dark:bg-amber-900; }
 .product-image img { @apply block size-full object-cover transition-transform duration-300; }
 .product-card:hover .product-image img { @apply scale-105; }
-.product-tag { @apply absolute top-2 left-2 rounded bg-amber-50/95 px-1.5 py-1 text-[7px] font-bold tracking-wide text-amber-900; }
 .product-details { @apply flex min-h-37 flex-col p-3; }
 .product-category { @apply mb-1.5 text-[9px] text-amber-800 dark:text-amber-300; }
 .product-details h3 { @apply min-h-8 text-xs leading-snug font-bold; }

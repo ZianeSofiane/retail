@@ -319,7 +319,7 @@ function App() {
                 const inCart = cart[product.id] ?? 0
                 const atLimit = inCart >= product.stock
                 return <article className="product-card" key={product.id}>
-                  <div className="product-image"><img src={product.image} alt={product.name} /><span className="product-tag">PEINT À LA MAIN</span></div>
+                  <div className="product-image"><img src={product.image} alt={product.name} /></div>
                   <div className="product-details">
                     <p className="product-category">{product.category}</p>
                     <h3>{product.name}</h3>
