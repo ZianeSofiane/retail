@@ -18,8 +18,10 @@
 .cart-toggle span { @apply hidden sm:inline; }
 .page-layout { @apply mx-auto flex max-w-[1440px] flex-col md:grid md:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_330px]; }
 .shop-content { @apply min-w-0 px-4 pt-5 pb-8 sm:px-6 md:pl-[3.8vw] md:pt-6; }
-.hero { @apply relative flex min-h-60 items-center overflow-hidden rounded-lg bg-cover bg-right px-6 py-8 text-amber-50 sm:px-9; }
-.hero-copy { @apply max-w-[410px]; }
+.hero { @apply relative flex min-h-60 items-center overflow-hidden rounded-lg bg-amber-950 text-amber-50; }
+.hero::after { @apply pointer-events-none absolute inset-0 bg-linear-to-r from-amber-950/85 via-amber-950/40 to-transparent content-['']; }
+.hero-copy { @apply relative z-10 px-6 py-8 sm:px-9; }
+.hero-image { @apply absolute top-1/2 left-0 block h-auto w-full max-w-none -translate-y-1/2; }
 .eyebrow, .section-kicker, .panel-eyebrow { @apply text-[9px] font-bold tracking-[0.14em]; }
 .eyebrow { @apply text-amber-200; }
 .hero h1 { @apply my-3 font-serif text-3xl leading-tight font-bold tracking-tight xl:text-4xl; }
@@ -70,21 +72,19 @@
 .item-total { @apply text-[11px] whitespace-nowrap; }
 .empty-cart { @apply px-4 py-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200; }
 .cart-total { @apply mx-4 flex justify-between border-t border-amber-200 py-3.5 text-sm font-bold dark:border-amber-800; }
-.checkout-button { @apply mx-4 block w-[calc(100%-2rem)] rounded bg-amber-700 p-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-65 dark:bg-amber-500 dark:text-amber-950; }
+.checkout-form { @apply mx-4 grid gap-2; }
+.checkout-form label { @apply text-xs font-bold; }
+.checkout-form input { @apply w-full rounded border border-amber-300 bg-white px-2.5 py-2 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-50; }
+.checkout-button { @apply block w-full rounded bg-amber-700 p-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-65 dark:bg-amber-500 dark:text-amber-950; }
+.checkout-success { @apply mx-4 mt-3 break-all text-xs text-green-800 dark:text-green-300; }
+.checkout-error { @apply mx-4 mt-3 text-xs leading-relaxed text-red-800 dark:text-red-300; }
 .demo-caption { @apply mx-2 mt-2 mb-4 text-center text-[9px] text-amber-800 dark:text-amber-200; }
-.demo-badge { @apply shrink-0 rounded bg-amber-100 px-2 py-1 text-[9px] text-amber-900 dark:bg-amber-800 dark:text-amber-100; }
-.demo-badge span { @apply mr-1 inline-block size-1.5 rounded-full bg-amber-700 align-middle dark:bg-amber-300; }
 .tracking-content { @apply p-4; }
 .order-number { @apply mb-4 text-[11px] text-amber-800 dark:text-amber-200; }
 .order-number strong { @apply text-amber-950 dark:text-amber-50; }
-.timeline { @apply m-0 list-none p-0; }
-.timeline li { @apply relative flex min-h-12 gap-2.5; }
-.timeline li:not(:last-child)::before { @apply absolute top-3 bottom-0 left-[5px] w-px bg-amber-300 content-[''] dark:bg-amber-700; }
-.timeline-dot { @apply z-10 mt-0.5 flex size-3 shrink-0 items-center justify-center rounded-full bg-amber-700 text-[8px] text-white dark:bg-amber-400 dark:text-amber-950; }
-.timeline li > div { @apply flex-1; }
-.timeline li strong { @apply block text-[10px]; }
-.timeline li p { @apply mt-1 text-[10px] text-amber-800 dark:text-amber-200; }
-.timeline time { @apply text-[10px] whitespace-nowrap text-amber-800 dark:text-amber-200; }
+.tracking-current strong { @apply block text-xs font-bold; }
+.tracking-current p { @apply mt-1 text-xs text-amber-800 dark:text-amber-200; }
+.tracking-error { @apply mt-3 text-xs leading-relaxed text-red-800 dark:text-red-300; }
 .tracking-note { @apply mt-1.5 rounded bg-amber-100 p-2 text-[10px] text-amber-900 dark:bg-amber-800 dark:text-amber-100; }
 .sidebar-note { @apply text-center text-[11px] text-amber-800 sm:col-span-2 dark:text-amber-200; }
 .site-footer { @apply flex flex-wrap justify-between gap-4 border-t border-amber-200 px-[4%] py-5 text-[10px] text-amber-800 dark:border-amber-800 dark:text-amber-200; }

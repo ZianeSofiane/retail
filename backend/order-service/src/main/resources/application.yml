@@ -24,11 +24,11 @@ spring:
         spring.json.value.default.type: tools.jackson.databind.JsonNode
         spring.json.use.type.headers: false
   mongodb:
-    uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/orders}
+    uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/orders?directConnection=true}
 
 app:
   kafka:
     topics:
-      orders-events: orders.events
-      inventory-events: inventory.events
-      payment-events: payment.events
+      orders-events: orders.reservations.v1
+      inventory-events: inventory.reservations.v1
+      payment-events: payment.reservations.v1

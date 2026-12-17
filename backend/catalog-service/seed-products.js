@@ -1,0 +1,31 @@
+// Run explicitly against the local catalog database; existing products are never modified.
+const products = [
+  ['collier-nymphea', 'Collier Nymphéa', 'Colliers', 48, 'product-3814.jpg'],
+  ['boucles-leopard-rondes', 'Boucles Rondes Léopard', 'Boucles d’oreilles', 42, 'product-3808.jpg'],
+  ['bague-nymphea', 'Bague Nymphéa Bleu', 'Bagues', 38, 'product-3807.jpg'],
+  ['bague-zebre', 'Bague Zèbre', 'Bagues', 35, 'product-3804.jpg'],
+  ['boucles-leopard-rectangles', 'Boucles Rectangles Léopard', 'Boucles d’oreilles', 42, 'product-3803.jpg'],
+  ['boucles-zebre-rondes', 'Boucles Rondes Zèbre', 'Boucles d’oreilles', 42, 'product-3809.jpg'],
+  ['bague-leopard', 'Bague Léopard Dorée', 'Bagues', 38, 'product-3806.jpg'],
+  ['boucles-zebre-dorees', 'Boucles Zèbre Dorées', 'Boucles d’oreilles', 40, 'product-3810.jpg'],
+  ['collier-paysage', 'Collier Paysage', 'Colliers', 48, 'product-3813.jpg'],
+  ['boucles-fleurs-rouges', 'Boucles Fleurs Rouges', 'Boucles d’oreilles', 42, 'product-3811.jpg'],
+  ['boucles-paysage', 'Boucles Paysage Doré', 'Boucles d’oreilles', 45, 'product-3812.jpg'],
+  ['bague-nuit-etoilee', 'Bague Nuit Étoilée', 'Bagues', 38, 'product-3802.jpg'],
+  ['bague-fleur', 'Bague Fleur sur l’Eau', 'Bagues', 38, 'product-3805.jpg'],
+  ['coquelicots', 'Boucles Coquelicots Éclatants', 'Boucles d’oreilles', 45, 'coquelicots.png'],
+  ['nuit-etoilee', 'Médaillon Nuit Étoilée', 'Colliers', 58, 'nuit-etoilee.png'],
+  ['tournesols', 'Boucles Tournesols d’Automne', 'Boucles d’oreilles', 42, 'tournesols.png'],
+  ['azur', 'Boucles Teardrop Azur', 'Boucles d’oreilles', 48, 'azur.png'],
+]
+
+let inserted = 0
+products.forEach(([id, name, category, price, image], sortOrder) => {
+  const result = db.products.updateOne(
+    { _id: id },
+    { $setOnInsert: { name, category, price, image, sortOrder } },
+    { upsert: true },
+  )
+  inserted += result.upsertedCount
+})
+print(`Inserted ${inserted} of ${products.length} demo products; existing products were preserved.`)

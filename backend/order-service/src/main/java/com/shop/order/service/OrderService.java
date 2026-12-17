@@ -10,11 +10,14 @@ import com.shop.order.repository.OrderRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
@@ -27,6 +30,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderProducer orderProducer;
+    private final MongoTemplate mongo;
 
     public OrderDocument createOrder(CreateOrderRequest request) {
         List<OrderItemDocument> itemDocs = request.items().stream()
@@ -49,9 +53,14 @@ public class OrderService {
                 totalAmount,
                 DEFAULT_CURRENCY,
                 INITIAL_STATUS,
-                Instant.now()
+                Instant.now(),
+                false
         ));
 
+        return savedOrder;
+    }
+
+    public void publishPendingOrder(OrderDocument savedOrder) {
         List<OrderItem> eventItems = savedOrder.items().stream()
                 .map(item -> new OrderItem(
                         item.productId(),
@@ -62,19 +71,19 @@ public class OrderService {
                 .toList();
 
         OrderCreated event = new OrderCreated(
-                UUID.randomUUID().toString(),
+                savedOrder.id(),
                 savedOrder.id(),
                 savedOrder.customerId(),
                 eventItems,
                 savedOrder.totalAmount(),
                 savedOrder.currency(),
-                savedOrder.status(),
+                INITIAL_STATUS,
                 savedOrder.createdAt()
         );
 
-        orderProducer.publishOrderCreated(event);
-
-        return savedOrder;
+        orderProducer.publishOrderCreated(event).join();
+        mongo.updateFirst(Query.query(Criteria.where("_id").is(savedOrder.id())),
+                new Update().set("eventPublished", true), OrderDocument.class);
     }
 
     public OrderDocument getOrderById(String id) {
@@ -86,31 +95,23 @@ public class OrderService {
     }
 
     public void markStockReserved(String orderId) {
-        orderRepository.findById(orderId).ifPresent(order -> {
-            orderRepository.save(order.withStatus("STOCK_RESERVED"));
-            log.info("Commande [orderId={}] passée au statut STOCK_RESERVED", orderId);
-        });
+        transition(orderId, "STOCK_RESERVED", "CREATED");
     }
 
     public void markStockRejected(String orderId, String reason) {
-        orderRepository.findById(orderId).ifPresent(order -> {
-            orderRepository.save(order.withStatus("CANCELLED"));
-            log.warn("Commande [orderId={}] annulée (stock refusé: {})", orderId, reason);
-        });
+        transition(orderId, "CANCELLED", "CREATED");
     }
 
     public void markPaid(String orderId, String paymentId) {
-        orderRepository.findById(orderId).ifPresent(order -> {
-            orderRepository.save(order.withStatus("PAID"));
-            log.info("Commande [orderId={}] passée au statut PAID [paymentId={}]", orderId, paymentId);
-        });
+        transition(orderId, "PAID", "CREATED", "STOCK_RESERVED");
     }
 
     public void markPaymentFailed(String orderId, String reason) {
-        orderRepository.findById(orderId).ifPresent(order -> {
-            orderRepository.save(order.withStatus("PAYMENT_FAILED"));
-            log.warn("Commande [orderId={}] en échec paiement: {}", orderId, reason);
-        });
+        transition(orderId, "PAYMENT_FAILED", "CREATED", "STOCK_RESERVED");
     }
 
+    private void transition(String orderId, String target, String... from) {
+        mongo.updateFirst(Query.query(Criteria.where("_id").is(orderId).and("status").in((Object[]) from)),
+                new Update().set("status", target), OrderDocument.class);
+    }
 }

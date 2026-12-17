@@ -1,53 +1,38 @@
-import { useEffect, useMemo, useState } from 'react'
-import atelier from './assets/storefront/atelier.png'
-import coquelicots from './assets/storefront/coquelicots.png'
-import nuitEtoilee from './assets/storefront/nuit-etoilee.png'
-import tournesols from './assets/storefront/tournesols.png'
-import azur from './assets/storefront/azur.png'
-import collierNymphea from './assets/storefront/product-3814.jpg'
-import bouclesLeopardRondes from './assets/storefront/product-3808.jpg'
-import bagueNymphea from './assets/storefront/product-3807.jpg'
-import bagueZebre from './assets/storefront/product-3804.jpg'
-import bouclesLeopardRectangles from './assets/storefront/product-3803.jpg'
-import bouclesZebreRondes from './assets/storefront/product-3809.jpg'
-import bagueLeopard from './assets/storefront/product-3806.jpg'
-import bouclesZebreDorees from './assets/storefront/product-3810.jpg'
-import collierPaysage from './assets/storefront/product-3813.jpg'
-import bouclesFleursRouges from './assets/storefront/product-3811.jpg'
-import bouclesPaysage from './assets/storefront/product-3812.jpg'
-import bagueNuitEtoilee from './assets/storefront/product-3802.jpg'
-import bagueFleur from './assets/storefront/product-3805.jpg'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { createOrderRequest, describeOrderStatus, fetchOrderStatus, submitOrder } from './order'
+import type { OrderStatus } from './order'
+import frontPage from './assets/storefront/front-page.jpg'
 import './App.css'
 
 type Category = 'Tous' | 'Bagues' | 'Colliers' | 'Bracelets' | "Boucles d’oreilles"
 type Product = {
   id: string
   name: string
-  category: Category
+  category: string
   price: number
   stock: number
   image: string
 }
 
-const products: Product[] = [
-  { id: 'collier-nymphea', name: 'Collier Nymphéa', category: 'Colliers', price: 48, stock: 1, image: collierNymphea },
-  { id: 'boucles-leopard-rondes', name: 'Boucles Rondes Léopard', category: 'Boucles d’oreilles', price: 42, stock: 1, image: bouclesLeopardRondes },
-  { id: 'bague-nymphea', name: 'Bague Nymphéa Bleu', category: 'Bagues', price: 38, stock: 1, image: bagueNymphea },
-  { id: 'bague-zebre', name: 'Bague Zèbre', category: 'Bagues', price: 35, stock: 1, image: bagueZebre },
-  { id: 'boucles-leopard-rectangles', name: 'Boucles Rectangles Léopard', category: 'Boucles d’oreilles', price: 42, stock: 1, image: bouclesLeopardRectangles },
-  { id: 'boucles-zebre-rondes', name: 'Boucles Rondes Zèbre', category: 'Boucles d’oreilles', price: 42, stock: 1, image: bouclesZebreRondes },
-  { id: 'bague-leopard', name: 'Bague Léopard Dorée', category: 'Bagues', price: 38, stock: 1, image: bagueLeopard },
-  { id: 'boucles-zebre-dorees', name: 'Boucles Zèbre Dorées', category: 'Boucles d’oreilles', price: 40, stock: 1, image: bouclesZebreDorees },
-  { id: 'collier-paysage', name: 'Collier Paysage', category: 'Colliers', price: 48, stock: 1, image: collierPaysage },
-  { id: 'boucles-fleurs-rouges', name: 'Boucles Fleurs Rouges', category: 'Boucles d’oreilles', price: 42, stock: 1, image: bouclesFleursRouges },
-  { id: 'boucles-paysage', name: 'Boucles Paysage Doré', category: 'Boucles d’oreilles', price: 45, stock: 1, image: bouclesPaysage },
-  { id: 'bague-nuit-etoilee', name: 'Bague Nuit Étoilée', category: 'Bagues', price: 38, stock: 1, image: bagueNuitEtoilee },
-  { id: 'bague-fleur', name: 'Bague Fleur sur l’Eau', category: 'Bagues', price: 38, stock: 1, image: bagueFleur },
-  { id: 'coquelicots', name: 'Boucles Coquelicots Éclatants', category: 'Boucles d’oreilles', price: 45, stock: 2, image: coquelicots },
-  { id: 'nuit-etoilee', name: 'Médaillon Nuit Étoilée', category: 'Colliers', price: 58, stock: 1, image: nuitEtoilee },
-  { id: 'tournesols', name: 'Boucles Tournesols d’Automne', category: 'Boucles d’oreilles', price: 42, stock: 4, image: tournesols },
-  { id: 'azur', name: 'Boucles Teardrop Azur', category: 'Boucles d’oreilles', price: 48, stock: 3, image: azur },
-]
+const images = import.meta.glob<string>('./assets/storefront/*.{jpg,png}', { eager: true, query: '?url', import: 'default' })
+
+function parseProducts(data: unknown): Product[] {
+  if (!Array.isArray(data)) throw new Error('Invalid catalog response')
+  return data.map((item: unknown) => {
+    if (typeof item !== 'object' || item === null) throw new Error('Invalid product')
+    const product = item as Record<string, unknown>
+    const { id, name, category, price, stock, image } = product
+    if (typeof id !== 'string' || typeof name !== 'string' || typeof category !== 'string' ||
+        typeof price !== 'number' || !Number.isFinite(price) || price < 0 ||
+        typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0 || typeof image !== 'string') {
+      throw new Error('Invalid product fields')
+    }
+    const imageUrl = images[`./assets/storefront/${image}`]
+    if (!imageUrl) throw new Error(`Unknown product image: ${image}`)
+    return { id, name, category, price, stock, image: imageUrl }
+  })
+}
 
 const categories: Category[] = ['Tous', 'Bagues', 'Colliers', 'Bracelets', 'Boucles d’oreilles']
 const money = (amount: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(amount)
@@ -70,12 +55,101 @@ function getInitialTheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+function OrderTracking({ orderId }: { orderId: string }) {
+  const [order, setOrder] = useState<OrderStatus | null>(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    if (!orderId) return
+    let active = true
+    let pollTimer: ReturnType<typeof setTimeout>
+    let requestTimer: ReturnType<typeof setTimeout>
+    let controller: AbortController
+
+    async function refresh() {
+      controller = new AbortController()
+      requestTimer = setTimeout(() => controller.abort(), 10000)
+      try {
+        const updated = await fetchOrderStatus(orderId, controller.signal)
+        if (!active) return
+        setOrder(updated)
+        setError(false)
+      } catch (reason) {
+        if (!active) return
+        console.error('Impossible de récupérer le statut de la commande.', reason)
+        setError(true)
+      } finally {
+        clearTimeout(requestTimer)
+        if (active) pollTimer = setTimeout(refresh, 5000)
+      }
+    }
+
+    void refresh()
+    return () => {
+      active = false
+      controller.abort()
+      clearTimeout(pollTimer)
+      clearTimeout(requestTimer)
+    }
+  }, [orderId])
+
+  const currentOrder = order?.id === orderId ? order : null
+  const details = currentOrder ? describeOrderStatus(currentOrder.status) : null
+  return <section className="panel tracking-panel" aria-labelledby="tracking-title">
+    <div className="panel-heading tracking-heading">
+      <div><span className="panel-eyebrow">DE L’ATELIER À CHEZ VOUS</span><h2 id="tracking-title">Suivi de commande</h2></div>
+    </div>
+    <div className="tracking-content">
+      {!orderId ? <p className="tracking-note">Passez une commande pour suivre son statut ici.</p> : <>
+        <p className="order-number">Commande <strong className="break-all">{orderId}</strong></p>
+        {details && <div className="tracking-current" aria-live="polite">
+          <strong>{details.label}</strong><p>{details.description}</p>
+        </div>}
+        {!details && !error && <p role="status">Chargement du statut…</p>}
+        {error && <p className="tracking-error" role="alert">Impossible d’actualiser le statut. {details ? 'Le statut affiché peut être obsolète. ' : ''}Nouvelle tentative automatique dans quelques secondes.</p>}
+        <p className="tracking-note">Actualisation automatique toutes les 5 secondes.</p>
+      </>}
+    </div>
+  </section>
+}
+
 function App() {
   const [category, setCategory] = useState<Category>('Tous')
   const [query, setQuery] = useState('')
   const [cart, setCart] = useState<Record<string, number>>({ coquelicots: 1, 'nuit-etoilee': 1 })
   const [cartOpen, setCartOpen] = useState(true)
   const [theme, setTheme] = useState(getInitialTheme)
+  const [products, setProducts] = useState<Product[]>([])
+  const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [catalogAttempt, setCatalogAttempt] = useState(0)
+  const [customerId, setCustomerId] = useState('')
+  const [checkoutState, setCheckoutState] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
+  const [orderId, setOrderId] = useState('')
+  const submitting = useRef(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      try {
+        const catalog = await fetch('/api/v1/products', { signal: controller.signal, cache: 'no-store' })
+        if (!catalog.ok) throw new Error('Catalog or inventory unavailable')
+        const loaded = parseProducts(await catalog.json() as unknown)
+        if (!active) return
+        setProducts(loaded)
+        setCatalogState('ready')
+      } catch (error) {
+        if (!active) return
+        console.error('Impossible de charger le catalogue ou le stock.', error)
+        setCatalogState('error')
+      } finally {
+        if (active) timer = setTimeout(refresh, 5000)
+      }
+    }
+    void refresh()
+    return () => { active = false; controller.abort(); clearTimeout(timer) }
+  }, [catalogAttempt])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
@@ -90,22 +164,45 @@ function App() {
   const visibleProducts = useMemo(() => products.filter((product) =>
     (category === 'Tous' || product.category === category) &&
     product.name.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')),
-  ), [category, query])
+  ), [products, category, query])
   const cartItems = products.filter((product) => (cart[product.id] ?? 0) > 0)
   const itemCount = cartItems.reduce((sum, product) => sum + cart[product.id], 0)
   const total = cartItems.reduce((sum, product) => sum + product.price * cart[product.id], 0)
+  const unavailableCart = cartItems.some((product) => cart[product.id] > product.stock)
 
   function addToCart(product: Product) {
+    if (submitting.current) return
     setCart((current) => ({ ...current, [product.id]: Math.min((current[product.id] ?? 0) + 1, product.stock) }))
+    if (checkoutState === 'success') setCheckoutState('idle')
     setCartOpen(true)
   }
 
   function removeFromCart(id: string) {
+    if (submitting.current) return
     setCart((current) => {
       const next = { ...current }
       delete next[id]
       return next
     })
+  }
+
+  async function checkout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submitting.current || !customerId.trim() || cartItems.length === 0 || catalogState !== 'ready' || unavailableCart) return
+    submitting.current = true
+    setCheckoutState('submitting')
+    try {
+      const request = createOrderRequest(customerId, cartItems, cart)
+      const id = await submitOrder(request)
+      setOrderId(id)
+      setCart({})
+      setCheckoutState('success')
+    } catch (error) {
+      console.error('Échec de la commande.', error)
+      setCheckoutState('error')
+    } finally {
+      submitting.current = false
+    }
   }
 
   function selectCategory(next: Category) {
@@ -133,7 +230,8 @@ function App() {
 
       <main className="page-layout" id="accueil">
         <div className="shop-content">
-          <section className="hero" id="atelier" style={{ backgroundImage: `linear-gradient(90deg, var(--color-amber-950) 0%, var(--color-amber-950) 24%, color-mix(in srgb, var(--color-amber-950) 87%, transparent) 40%, transparent 85%), url(${atelier})` }}>
+          <section className="hero" id="atelier">
+            <img className="hero-image" src={frontPage} alt="" />
             <div className="hero-copy">
               <span className="eyebrow">FAIT MAIN · AVEC AMOUR</span>
               <h1>L’Art à Porter :<br />Bijoux Peints à la Main</h1>
@@ -145,16 +243,18 @@ function App() {
           <section className="collection" id="collection" aria-labelledby="collection-title">
             <div className="collection-heading">
               <div><p className="section-kicker">DES PIÈCES UNIQUES, COMME VOUS</p><h2 id="collection-title">Notre collection</h2></div>
-              <span>{visibleProducts.length} {visibleProducts.length === 1 ? 'création' : 'créations'}</span>
+              {catalogState === 'ready' && <span>{visibleProducts.length} {visibleProducts.length === 1 ? 'création' : 'créations'}</span>}
             </div>
-            <p className="collection-demo">Catalogue de démonstration : noms, prix et stocks indicatifs.</p>
+            <p className="collection-demo">Catalogue de démonstration · Disponibilité actualisée toutes les 5 secondes.</p>
             <div className="category-list" aria-label="Filtrer par catégorie">
               {categories.map((item) => {
                 const count = item === 'Tous' ? products.length : products.filter((product) => product.category === item).length
                 return <button className={category === item ? 'category active' : 'category'} key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)}>{item} <span>({count})</span></button>
               })}
             </div>
-            {visibleProducts.length ? <div className="product-grid">
+            {catalogState === 'loading' ? <div className="empty-products" role="status">Chargement du catalogue…</div>
+              : catalogState === 'error' ? <div className="empty-products" role="alert"><p>Impossible de charger le catalogue ou le stock. Vérifiez les services catalogue et inventaire.</p><button type="button" onClick={() => { setCatalogState('loading'); setCatalogAttempt((attempt) => attempt + 1) }}>Réessayer</button></div>
+              : visibleProducts.length ? <div className="product-grid">
               {visibleProducts.map((product) => {
                 const inCart = cart[product.id] ?? 0
                 const atLimit = inCart >= product.stock
@@ -164,7 +264,7 @@ function App() {
                     <p className="product-category">{product.category}</p>
                     <h3>{product.name}</h3>
                     <div className="product-meta"><strong>{money(product.price)}</strong><span>·</span><span>{product.stock} {product.stock === 1 ? 'restant' : 'restants'}</span></div>
-                    <button className="add-button" type="button" disabled={atLimit} onClick={() => addToCart(product)}>{atLimit ? 'Dans votre panier' : 'Ajouter au panier'}</button>
+                    <button className="add-button" type="button" disabled={atLimit || checkoutState === 'submitting'} onClick={() => addToCart(product)}>{product.stock === 0 ? 'Indisponible' : atLimit ? 'Dans votre panier' : 'Ajouter au panier'}</button>
                   </div>
                 </article>
               })}
@@ -178,27 +278,21 @@ function App() {
             <div className="panel-heading"><div><span className="panel-eyebrow">VOTRE SÉLECTION</span><h2 id="cart-title">Votre panier <span>({itemCount})</span></h2></div><button className="icon-button" type="button" onClick={() => setCartOpen(false)} aria-label="Fermer le panier">×</button></div>
             {cartItems.length ? <div className="cart-items">{cartItems.map((product) => <div className="cart-item" key={product.id}>
               <img src={product.image} alt="" />
-              <div className="cart-item-info"><strong>{product.name}</strong><span>{money(product.price)} · Qté {cart[product.id]}</span><button type="button" onClick={() => removeFromCart(product.id)}>Retirer</button></div>
+              <div className="cart-item-info"><strong>{product.name}</strong><span>{money(product.price)} · Qté {cart[product.id]}</span>{cart[product.id] > product.stock && <span>Stock disponible : {product.stock}. Retirez cet article.</span>}<button type="button" disabled={checkoutState === 'submitting'} onClick={() => removeFromCart(product.id)}>Retirer</button></div>
               <strong className="item-total">{money(product.price * cart[product.id])}</strong>
             </div>)}</div> : <p className="empty-cart">Votre panier est vide. Découvrez nos créations !</p>}
             <div className="cart-total"><span>Total</span><strong>{money(total)}</strong></div>
-            <button type="button" className="checkout-button" disabled>Commander</button>
-            <p className="demo-caption">Commande bientôt disponible · Panier de démonstration</p>
+            <form onSubmit={checkout} className="checkout-form">
+              <label htmlFor="customer-id">Identifiant client</label>
+              <input id="customer-id" type="text" required value={customerId} disabled={checkoutState === 'submitting'} onChange={(event) => setCustomerId(event.target.value)} placeholder="Ex. cust-001" />
+              <button type="submit" className="checkout-button" disabled={checkoutState === 'submitting' || catalogState !== 'ready' || unavailableCart || cartItems.length === 0 || !customerId.trim()}>{checkoutState === 'submitting' ? 'Envoi en cours…' : 'Commander'}</button>
+            </form>
+            {checkoutState === 'success' && <p className="checkout-success" role="status">Commande créée : {orderId}. Son traitement est en cours.</p>}
+            {checkoutState === 'error' && <p className="checkout-error" role="alert">La réponse n’a pas confirmé la commande. Elle a peut-être été enregistrée : vérifiez avant de réessayer pour éviter un doublon.</p>}
+            <p className="demo-caption">Le stock est réservé après la création de la commande. Les prix restent indicatifs.</p>
           </section>}
 
-          <section className="panel tracking-panel" aria-labelledby="tracking-title">
-            <div className="panel-heading tracking-heading"><div><span className="panel-eyebrow">DE L’ATELIER À CHEZ VOUS</span><h2 id="tracking-title">Suivi de commande</h2></div><span className="demo-badge"><span /> EXEMPLE</span></div>
-            <div className="tracking-content">
-              <p className="order-number">Commande <strong>#ORD-2026-004</strong></p>
-              <ol className="timeline">
-                <li><span className="timeline-dot completed">✓</span><div><strong>COMMANDE CRÉÉE</strong><p>Votre commande a bien été reçue</p></div><time>18:35</time></li>
-                <li><span className="timeline-dot completed">✓</span><div><strong>STOCK RÉSERVÉ</strong><p>Vos créations sont mises de côté</p></div><time>18:35</time></li>
-                <li><span className="timeline-dot completed">✓</span><div><strong>PAIEMENT ACCEPTÉ</strong><p>Votre paiement a été confirmé</p></div><time>18:35</time></li>
-                <li><span className="timeline-dot current" /><div><strong>COMMANDE CONFIRMÉE</strong><p>Votre commande est en préparation</p></div><time>En cours</time></li>
-              </ol>
-              <p className="tracking-note">✦ &nbsp; Un exemple de suivi de commande</p>
-            </div>
-          </section>
+          <OrderTracking key={orderId} orderId={orderId} />
           <p className="sidebar-note">Merci de soutenir l’artisanat et les créations faites main.</p>
         </aside>
       </main>

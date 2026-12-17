@@ -33,7 +33,7 @@ public class PaymentService {
                     Instant.now()
             );
             log.warn("Paiement refusé [orderId={}, amount={}]", event.orderId(), amount);
-            paymentProducer.publishPaymentFailed(failed);
+            paymentProducer.publishPaymentFailed(failed).join();
             return;
         }
 
@@ -41,7 +41,7 @@ public class PaymentService {
         PaymentCompleted completed = new PaymentCompleted(
                 UUID.randomUUID().toString(),
                 event.orderId(),
-                "pay-" + UUID.randomUUID(),
+                "pay-" + event.orderId(),
                 event.customerId(),
                 amount,
                 DEFAULT_CURRENCY,
@@ -54,7 +54,7 @@ public class PaymentService {
                 completed.amount(),
                 completed.currency()
         );
-        paymentProducer.publishPaymentCompleted(completed);
+        paymentProducer.publishPaymentCompleted(completed).join();
     }
 
     private BigDecimal calculateTotal(StockReserved event) {

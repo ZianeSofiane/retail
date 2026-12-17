@@ -17,11 +17,11 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       properties:
         spring.json.trusted.packages: "*"
-        spring.json.value.default.type: com.shop.payment.event.StockReserved
+        spring.json.value.default.type: tools.jackson.databind.JsonNode
         spring.json.use.type.headers: false
 
 app:
   kafka:
     topics:
-      inventory-events: inventory.events
-      payment-events: payment.events
+      inventory-events: inventory.reservations.v1
+      payment-events: payment.reservations.v1

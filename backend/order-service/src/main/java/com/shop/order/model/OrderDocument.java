@@ -14,7 +14,8 @@ public record OrderDocument(
         BigDecimal totalAmount,
         String currency,
         String status,
-        Instant createdAt
+        Instant createdAt,
+        boolean eventPublished
 ) {
 
     public OrderDocument withStatus(String newStatus) {
@@ -25,7 +26,8 @@ public record OrderDocument(
                 this.totalAmount,
                 this.currency,
                 newStatus,
-                this.createdAt
+                this.createdAt,
+                this.eventPublished
         );
     }
 

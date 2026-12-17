@@ -11,7 +11,7 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: all
     consumer:
-      group-id: inventory-service-group
+      group-id: inventory-reservations-v1
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
@@ -19,9 +19,12 @@ spring:
         spring.json.trusted.packages: "*"
         spring.json.value.default.type: com.shop.inventory.event.OrderCreated
         spring.json.use.type.headers: false
+  mongodb:
+    uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/inventory?directConnection=true}
 
 app:
   kafka:
     topics:
-      orders-events: orders.events
-      inventory-events: inventory.events
+      orders-events: orders.reservations.v1
+      inventory-events: inventory.reservations.v1
+      payment-events: payment.reservations.v1

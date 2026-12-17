@@ -1,10 +1,29 @@
 services:
   mongo:
     image: mongo:8
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  mongo-init:
+    image: mongo:8
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint:
+      - bash
+      - -c
+      - |
+        mongosh --host mongo:27017 --quiet --eval 'try { rs.status() } catch (e) { if (e.codeName !== "NotYetInitialized") throw e; rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}) }'
+        until mongosh --host mongo:27017 --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'; do sleep 2; done
+    restart: "no"
 
   mongo-express:
     image: mongo-express
@@ -59,7 +78,9 @@ services:
     environment:
       SPRING_MONGODB_URI: mongodb://mongo:27017/catalog
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      APP_INVENTORY_BASE_URL: http://inventory-service:8082
     depends_on: [mongo, kafka]
+    networks: [default, kafka-network]
 
   inventory-service:
     profiles: ["services"]
@@ -70,9 +91,14 @@ services:
     ports:
       - "8082:8082"
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/inventory
+      SPRING_MONGODB_URI: mongodb://mongo:27017/inventory?directConnection=true
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    depends_on: [mongo, kafka]
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_started
+    networks: [default, kafka-network]
 
   order-service:
     profiles: ["services"]
@@ -83,9 +109,14 @@ services:
     ports:
       - "8083:8083"
     environment:
-      SPRING_MONGODB_URI: mongodb://mongo:27017/orders
+      SPRING_MONGODB_URI: mongodb://mongo:27017/orders?directConnection=true
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    depends_on: [mongo, kafka]
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_started
+    networks: [default, kafka-network]
 
   payment-service:
     profiles: ["services"]
@@ -99,6 +130,7 @@ services:
       SPRING_MONGODB_URI: mongodb://mongo:27017/payments
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on: [mongo, kafka]
+    networks: [default, kafka-network]
 
   notification-service:
     profiles: ["services"]
@@ -112,6 +144,7 @@ services:
       SPRING_MONGODB_URI: mongodb://mongo:27017/notifications
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on: [mongo, kafka]
+    networks: [default, kafka-network]
 
   analytics-service:
     profiles: ["services"]
@@ -125,6 +158,7 @@ services:
       SPRING_MONGODB_URI: mongodb://mongo:27017/analytics
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on: [mongo, kafka]
+    networks: [default, kafka-network]
 
 volumes:
   mongo-data:

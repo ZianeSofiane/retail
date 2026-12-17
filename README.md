@@ -12,15 +12,32 @@ Java 25 / Spring Boot services in a Maven multi-module backend.
 | `notification-service` | Transactional notifications and SSE | 8085 | `notifications` |
 | `analytics-service` | Event-based reporting | 8086 | `analytics` |
 
-These are application skeletons: business APIs, inter-service communication,
-authentication, and Kafka producers and consumers are not implemented yet.
+The catalog service exposes `GET /api/v1/products` with product details from
+MongoDB and available quantities from inventory. Inventory exposes
+`GET /api/v1/inventory`. The other services are still under development.
 Each service owns its database; other services should communicate through APIs
 or events instead of accessing it directly. The shared MongoDB instance is for
 local development, not a shared application database.
 
-The frontend storefront uses sample products, stock, cart contents and order
-tracking. Its cart is held in browser memory; checkout and live tracking are
-not connected to the backend.
+The seeds contain sample names, prices and initial stock, not verified retail
+data. Stock is stored only in inventory; the `stock` field returned by the
+catalog API is the current available quantity from inventory, not a catalog
+database field. An order reserves all its
+items atomically, is rejected if stock is insufficient, and either confirms
+the deduction on payment success or releases it on payment failure. Available
+stock excludes outstanding reservations; adding to the cart does not reserve
+it. The catalog and storefront fail closed if inventory cannot be read, and
+the storefront refreshes every five seconds. Stock can still change between
+refresh and checkout, so the order's final status is authoritative.
+
+The cart is held in browser memory. Checkout sends an order to the order
+service using an explicit customer ID. After checkout, the tracking card polls the order
+service for the latest order's current status every five seconds while the
+page remains open; it does not display event history or persist across reloads.
+Payment is simulated. Authentication, server-side price validation, checkout
+idempotency keys, reservation expiry and recovery after lost Kafka data are
+not implemented. An order can be saved even if the request fails, so check the
+order service before retrying. This is not a production-ready checkout.
 The storefront uses Tailwind CSS and supports light and dark themes. It starts
 with the system preference and saves the selected theme in local storage.
 
@@ -29,11 +46,53 @@ with the system preference and saves the selected theme in local storage.
 Prerequisites: Docker and Docker Compose. To run services outside Docker, also
 install a JDK that supports Java 25. The frontend additionally requires Node.js.
 
-Start MongoDB, Kafka and Mongo Express:
+Stop any previously running application services before the initial cutover.
+Start MongoDB as a single-node replica set and initialize it, then start Kafka
+and Mongo Express:
 
 ```sh
-docker compose up -d
+docker compose up -d mongo mongo-init
+docker compose up -d kafka kafka-ui mongo-express
 ```
+
+This recreates the MongoDB container if it was previously standalone, but
+preserves the `mongo-data` volume. Back up important data first. Wait until
+`mongo-init` has completed successfully before starting the applications.
+Local MongoDB clients use `directConnection=true` because the replica-set
+hostname is reachable inside Docker but not necessarily on the host.
+
+Seed the catalog and inventory before starting the services (both commands are
+safe to repeat; existing documents are not overwritten):
+
+```sh
+docker compose exec -T mongo mongosh --quiet catalog < backend/catalog-service/seed-products.js
+docker compose exec -T mongo mongosh --quiet catalog < backend/inventory-service/seed-stock.js
+```
+
+MongoDB stores products in collections rather than SQL tables. The seed targets
+only the local Compose MongoDB instance; it is not run automatically on startup.
+The inventory seed supplies quantities for the demo products only and never
+changes existing inventory. It does not reconcile older orders. Create an
+inventory record with appropriate quantities for each additional catalog
+product before making it available.
+
+For an existing installation with the old `catalog.products.stock` field,
+first ensure every affected product has a valid inventory record. Then remove
+the obsolete fields with:
+
+```sh
+docker compose exec -T mongo mongosh --quiet --file /dev/stdin < backend/catalog-service/remove-legacy-stock.js
+```
+
+The migration stops if any affected product has no inventory record; it
+never changes inventory quantities. Restart catalog-service after upgrading.
+
+The reservation flow uses new Kafka topics (`orders.reservations.v1`,
+`inventory.reservations.v1`, `payment.reservations.v1`) so it does not replay
+historical orders. New orders are saved with a pending event and retried until
+Kafka acknowledges publication. Inventory records reservations transactionally
+and republishes the same result when delivery is retried. Consumer retries can
+block a partition until the underlying problem is resolved; inspect service logs.
 
 If you already ran the previous scaffold, Compose will recreate Kafka to apply
 its new listeners. Kafka data was not persisted in that setup and will be lost
@@ -46,7 +105,9 @@ cd backend
 ./mvnw -pl catalog-service spring-boot:run
 ```
 
-Use the other module names in the table to run additional services. Alternatively,
+Run `inventory-service`, `order-service`, and `payment-service` in separate
+terminals for checkout; start them before placing orders. Use the other module
+names in the table to run additional services. Alternatively,
 build and run all six services in Docker alongside the infrastructure:
 
 ```sh
@@ -67,9 +128,27 @@ npm install
 npm run dev
 ```
 
+The Vite development and preview servers proxy `/api/v1/products` to
+`http://localhost:8081` and `/api/v1/orders` to `http://localhost:8083`.
+Set `VITE_CATALOG_TARGET` or `VITE_ORDER_TARGET` before starting Vite to use
+different service origins. In a separate production deployment, configure the
+web server or gateway to proxy both paths to their services. Product
+images remain frontend assets; the database stores their filenames, which must
+match files under `frontend/src/assets/storefront/`.
+
+The catalog calls inventory at `http://localhost:8082` by default; override
+`APP_INVENTORY_BASE_URL` when running services on different hosts. Docker
+Compose supplies the container address automatically.
+
 Run backend tests from `backend/` with `./mvnw test`. Stop the Compose services
 with `docker compose --profile services down`; MongoDB data remains in its
 named volume.
+
+To run the inventory transaction tests, provide a MongoDB replica set through
+`TEST_MONGODB_URI`, for example
+`TEST_MONGODB_URI='mongodb://localhost:27017/?directConnection=true' ./mvnw -pl inventory-service -Dtest=InventoryTransactionTests test`
+from `backend/`. The tests create and delete their own randomly named test
+databases.
 
 This is a development-only scaffold: the service endpoints are public,
 MongoDB and Kafka have no authentication, and Mongo Express uses default
