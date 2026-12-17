@@ -75,6 +75,21 @@ test('describes actual order states without inventing steps', () => {
   assert.equal(describeOrderStatus('NEW_STATE').description, 'Statut reçu : NEW_STATE')
 })
 
+test('describes each order state and unknown statuses in English', () => {
+  const expected = {
+    CREATED: ['Order created', 'Your order has been recorded.'],
+    STOCK_RESERVED: ['Stock reserved', 'Stock is reserved while awaiting your payment decision.'],
+    PAID: ['Payment accepted', 'Your order payment has been confirmed.'],
+    CANCELLED: ['Order cancelled', 'The requested stock could not be reserved.'],
+    PAYMENT_FAILED: ['Payment failed', 'Your order payment failed.'],
+    NEW_STATE: ['Unknown status', 'Status received: NEW_STATE'],
+  }
+  for (const [status, [label, description]] of Object.entries(expected)) {
+    assert.deepEqual(describeOrderStatus(status, 'en'), { label, description })
+    assert.deepEqual(describeOrderStatus(status, 'fr'), describeOrderStatus(status))
+  }
+})
+
 test('sends payment decisions for the selected order', async () => {
   for (const action of ['confirm', 'fail'] as const) {
     globalThis.fetch = async (input, init) => {

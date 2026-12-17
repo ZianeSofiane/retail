@@ -24,11 +24,20 @@ class ProductControllerTests {
     @Test
     void returnsProductsFromRepositoryInCatalogOrder() {
         var attributes = Map.<String, Object>of("pattern", "water lily", "custom", "handmade");
-        var product = new Product("bague", "Bague", "Bagues", new BigDecimal("38.50"), "bague.jpg", 0, attributes);
+        var product = new Product("bague", "bague", null, null, "Bagues", null,
+                Map.of("amount", 38.5, "currency", "EUR"), null,
+                Map.of("thumbnail", "bague.jpg", "gallery", List.of("bague.jpg")),
+                Map.of("fr", Map.of("name", "Bague", "description", "Bijou")), 0, attributes);
         when(repository.findAllByOrderBySortOrderAscIdAsc()).thenReturn(List.of(product));
         when(inventory.availableStock()).thenReturn(Map.of("bague", 0));
 
-        assertEquals(List.of(new ProductResponse("bague", "Bague", "Bagues", new BigDecimal("38.50"), 0, "bague.jpg", 0, attributes)), controller.listProducts());
+        var response = controller.listProducts().getFirst();
+        assertEquals("bague", response._id());
+        assertEquals(product.pricing(), response.pricing());
+        assertEquals(product.media(), response.media());
+        assertEquals(product.translations(), response.translations());
+        assertEquals(0, response.stock());
+        assertEquals(attributes, response.attributes());
     }
 
     @Test
@@ -41,14 +50,14 @@ class ProductControllerTests {
     @Test
     void failsClosedWhenProductStockIsMissing() {
         when(repository.findAllByOrderBySortOrderAscIdAsc()).thenReturn(List.of(
-                new Product("bague", "Bague", "Bagues", BigDecimal.TEN, "bague.jpg", 0, null)));
+                new Product("bague", null, "Bague", null, "Bagues", BigDecimal.TEN, null, "bague.jpg", null, null, 0, null)));
         when(inventory.availableStock()).thenReturn(Map.of());
         assertThrows(IllegalStateException.class, controller::listProducts);
     }
 
     @Test
     void allowsProductsWithoutAttributes() {
-        var product = new Product("bague", "Bague", "Bagues", BigDecimal.TEN, "bague.jpg", 0, null);
+        var product = new Product("bague", null, "Bague", null, "Bagues", BigDecimal.TEN, null, "bague.jpg", null, null, 0, null);
         when(repository.findAllByOrderBySortOrderAscIdAsc()).thenReturn(List.of(product));
         when(inventory.availableStock()).thenReturn(Map.of("bague", 1));
         assertEquals(null, controller.listProducts().getFirst().attributes());

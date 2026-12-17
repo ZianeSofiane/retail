@@ -28,8 +28,9 @@ public class ProductController {
             if (available == null || available < 0) {
                 throw new IllegalStateException("Missing or invalid inventory for product " + product.id());
             }
-            return new ProductResponse(product.id(), product.name(), product.category(), product.price(), available,
-                    product.image(), product.sortOrder(), product.attributes());
+            return new ProductResponse(product.id(), product.slug(), product.name(), product.description(),
+                    product.category(), product.price(), product.pricing(), available, product.image(),
+                    product.media(), product.translations(), product.sortOrder(), product.attributes());
         }).toList();
     }
 }

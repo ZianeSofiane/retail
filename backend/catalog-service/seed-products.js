@@ -40,19 +40,30 @@ const attributes = {
   'azur': { shape: 'drop', pattern: 'azure' },
 }
 
+const englishNames = [
+  'Water Lily Necklace', 'Round Leopard Earrings', 'Blue Water Lily Ring', 'Zebra Ring',
+  'Rectangular Leopard Earrings', 'Round Zebra Earrings', 'Golden Leopard Ring',
+  'Golden Zebra Earrings', 'Landscape Necklace', 'Red Flower Earrings',
+  'Golden Landscape Earrings', 'Starry Night Ring', 'Flower on Water Ring',
+  'Radiant Poppy Earrings', 'Starry Night Pendant', 'Autumn Sunflower Earrings',
+  'Azure Teardrop Earrings',
+]
+
 let inserted = 0
-let enriched = 0
 products.forEach(([id, name, category, price, image], sortOrder) => {
   const result = db.products.updateOne(
     { _id: id },
-    { $setOnInsert: { name, category, price, image, sortOrder, attributes: attributes[id] } },
+    { $setOnInsert: {
+      slug: id, category, pricing: { amount: price, currency: 'EUR' },
+      media: { thumbnail: image, gallery: [image] },
+      translations: {
+        fr: { name, description: 'Bijou de la collection de démonstration.' },
+        en: { name: englishNames[sortOrder], description: 'Jewelry from the demo collection.' },
+      },
+      sortOrder, attributes: attributes[id],
+    } },
     { upsert: true },
   )
   inserted += result.upsertedCount
-  const resultAttributes = db.products.updateOne(
-    { _id: id, attributes: { $exists: false } },
-    { $set: { attributes: attributes[id] } },
-  )
-  enriched += resultAttributes.modifiedCount
 })
-print(`Inserted ${inserted} products and added attributes to ${enriched} existing products; existing fields were preserved.`)
+print(`Inserted ${inserted} products; existing products were preserved.`)

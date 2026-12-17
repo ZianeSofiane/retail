@@ -1,3 +1,5 @@
+import type { Language } from './language'
+
 export type OrderProduct = {
   id: string
   name: string
@@ -78,7 +80,17 @@ export async function fetchOrderStatus(id: string, signal?: AbortSignal): Promis
   return { id, status: order.status }
 }
 
-export function describeOrderStatus(status: string): { label: string; description: string } {
+export function describeOrderStatus(status: string, lang: Language = 'fr'): { label: string; description: string } {
+  if (lang === 'en') {
+    switch (status) {
+      case 'CREATED': return { label: 'Order created', description: 'Your order has been recorded.' }
+      case 'STOCK_RESERVED': return { label: 'Stock reserved', description: 'Stock is reserved while awaiting your payment decision.' }
+      case 'PAID': return { label: 'Payment accepted', description: 'Your order payment has been confirmed.' }
+      case 'CANCELLED': return { label: 'Order cancelled', description: 'The requested stock could not be reserved.' }
+      case 'PAYMENT_FAILED': return { label: 'Payment failed', description: 'Your order payment failed.' }
+      default: return { label: 'Unknown status', description: `Status received: ${status}` }
+    }
+  }
   switch (status) {
     case 'CREATED': return { label: 'Commande créée', description: 'Votre commande a été enregistrée.' }
     case 'STOCK_RESERVED': return { label: 'Stock réservé', description: 'Le stock est réservé en attendant votre décision de paiement.' }

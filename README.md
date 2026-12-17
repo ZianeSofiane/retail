@@ -13,7 +13,11 @@ Java 25 / Spring Boot services in a Maven multi-module backend.
 | `analytics-service` | Event-based reporting | 8086 | `analytics` |
 
 The catalog service exposes `GET /api/v1/products` with product details from
-MongoDB and available quantities from inventory. Inventory exposes
+MongoDB and available quantities from inventory. Product documents use `_id`,
+`slug`, `category`, `pricing` (`amount`, `currency`), `media` (`thumbnail`,
+`gallery`), localized `translations` (`fr`, `en`, and other language codes),
+and flexible `attributes`. The response adds `stock` from inventory; it is not
+stored in the catalog database. Inventory exposes
 `GET /api/v1/inventory`. The other services are still under development.
 Each service owns its database; other services should communicate through APIs
 or events instead of accessing it directly. The shared MongoDB instance is for
@@ -29,7 +33,9 @@ stock excludes outstanding reservations; adding to the cart does not reserve
 it. The catalog and storefront fail closed if inventory cannot be read, and
 the storefront refreshes every five seconds. Stock can still change between
 refresh and checkout, so the order's final status is authoritative.
-The storefront offers optional shape, pattern and in-stock filters. Shape is
+The storefront offers a French/English language switch and optional
+shape, pattern and in-stock filters. Product names and descriptions fall back
+to French and then legacy flat fields when a translation is missing. Shape is
 shown for earrings; pattern choices come from matching catalog products.
 Products may omit the `attributes` object or either attribute. Demo attributes
 are illustrative and stored in `catalog.products.attributes`.
@@ -85,8 +91,19 @@ The inventory seed supplies quantities for the demo products only and never
 changes existing inventory. It does not reconcile older orders. Create an
 inventory record with appropriate quantities for each additional catalog
 product before making it available.
-Re-running the catalog seed also adds demo attributes to known demo products
-that have no `attributes` field; existing attribute objects are preserved.
+The catalog seed inserts nested demo documents without changing existing
+products. To add document fields and demo translations to legacy products,
+run the repeatable migration:
+
+```sh
+docker compose exec -T mongo mongosh --quiet catalog --file /dev/stdin < backend/catalog-service/migrate-product-documents.js
+```
+
+The migration preserves existing fields (including legacy fields) and existing
+nested values, and does not change inventory. The API accepts legacy flat
+products during migration. Media filenames must exist in the frontend assets.
+Checkout currently supports EUR only; products in other currencies cannot be
+ordered until the order and payment services support them.
 
 For an existing installation with the old `catalog.products.stock` field,
 first ensure every affected product has a valid inventory record. Then remove
