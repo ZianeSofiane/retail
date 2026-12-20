@@ -49,6 +49,15 @@ export type OrderStatus = {
   status: string
 }
 
+export type CheckoutState = 'idle' | 'submitting' | 'success' | 'error'
+
+export function checkoutDialogPhase(checkout: CheckoutState, status?: string): 'submitting' | 'waiting' | 'payment' | 'error' | 'terminal' {
+  if (checkout === 'error') return 'error'
+  if (checkout === 'submitting' || checkout === 'idle') return 'submitting'
+  if (status && isTerminalOrderStatus(status)) return 'terminal'
+  return status === 'STOCK_RESERVED' ? 'payment' : 'waiting'
+}
+
 export function isTerminalOrderStatus(status: string): boolean {
   return status === 'PAID' || status === 'PAYMENT_FAILED' || status === 'CANCELLED'
 }

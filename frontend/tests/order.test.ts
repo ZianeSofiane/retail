@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, submitOrder } from '../src/order.ts'
+import { checkoutDialogPhase, createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, submitOrder } from '../src/order.ts'
 
 const products = [
   { id: 'bague', name: 'Bague Nymphéa', price: 38 },
@@ -106,4 +106,16 @@ test('sends payment decisions for the selected order', async () => {
 test('stops polling only for terminal order states', () => {
   for (const status of ['PAID', 'PAYMENT_FAILED', 'CANCELLED']) assert.equal(isTerminalOrderStatus(status), true)
   for (const status of ['CREATED', 'STOCK_RESERVED', 'UNKNOWN']) assert.equal(isTerminalOrderStatus(status), false)
+})
+
+test('checkout dialog waits for a reservation before allowing payment', () => {
+  assert.equal(checkoutDialogPhase('submitting'), 'submitting')
+  assert.equal(checkoutDialogPhase('success'), 'waiting')
+  assert.equal(checkoutDialogPhase('success', 'CREATED'), 'waiting')
+  assert.equal(checkoutDialogPhase('success', 'UNKNOWN'), 'waiting')
+  assert.equal(checkoutDialogPhase('success', 'STOCK_RESERVED'), 'payment')
+  for (const status of ['PAID', 'PAYMENT_FAILED', 'CANCELLED']) {
+    assert.equal(checkoutDialogPhase('success', status), 'terminal')
+  }
+  assert.equal(checkoutDialogPhase('error', 'STOCK_RESERVED'), 'error')
 })

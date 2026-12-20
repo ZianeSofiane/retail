@@ -97,6 +97,8 @@
 .payment-dialog h2 { @apply font-serif text-xl font-bold; }
 .payment-dialog p { @apply mt-3 text-sm leading-relaxed; }
 .payment-dialog .payment-error { @apply text-red-800 dark:text-red-300; }
+.checkout-waiting { @apply flex items-center gap-3; }
+.checkout-spinner { @apply mt-3 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-amber-300 border-t-amber-800 motion-reduce:animate-none dark:border-amber-700 dark:border-t-amber-100; }
 .payment-actions { @apply mt-5 flex flex-wrap gap-2; }
 .payment-actions button { @apply rounded bg-amber-700 px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-500 dark:text-amber-950; }
 .payment-actions button + button { @apply border border-amber-700 bg-transparent text-amber-900 dark:border-amber-400 dark:text-amber-100; }

@@ -5,8 +5,8 @@ import { localizedProduct, parseProducts } from './product'
 import type { Product } from './product'
 import { copy } from './language'
 import type { Language } from './language'
-import { createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, PaymentRequestError, submitOrder } from './order'
-import type { OrderStatus } from './order'
+import { checkoutDialogPhase, createOrderRequest, decidePayment, describeOrderStatus, fetchOrderStatus, isTerminalOrderStatus, PaymentRequestError, submitOrder } from './order'
+import type { CheckoutState, OrderStatus } from './order'
 import frontPage from './assets/storefront/front-page.jpg'
 import './App.css'
 
@@ -44,16 +44,23 @@ function getInitialTheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function PaymentDialog({ orderId, onAccepted, lang }: { orderId: string, onAccepted: () => void, lang: Language }) {
+function CheckoutDialog({ orderId, checkout, order, trackingError, onAccepted, onClose, lang }: {
+  orderId: string, checkout: CheckoutState, order: OrderStatus | null, trackingError: boolean,
+  onAccepted: () => void, onClose: () => void, lang: Language,
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const actionRef = useRef(false)
   const [action, setAction] = useState<'confirm' | 'fail' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'paymentNotReady' | 'paymentInvalid' | 'paymentUncertain' | null>(null)
   const text = copy[lang]
+  const phase = checkoutDialogPhase(checkout, order?.status)
+  const terminalDetails = phase === 'terminal' && order ? describeOrderStatus(order.status, lang) : null
 
   useEffect(() => {
-    dialog.current?.showModal()
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
   }, [])
 
   async function choose(next: 'confirm' | 'fail') {
@@ -83,24 +90,37 @@ function PaymentDialog({ orderId, onAccepted, lang }: { orderId: string, onAccep
   }
 
   return <dialog ref={dialog} className="payment-dialog" aria-labelledby="payment-title" onCancel={(event) => event.preventDefault()}>
-    <h2 id="payment-title">{text.paymentTitle}</h2>
-    <p>{text.paymentDescription}</p>
-    {error && <p className="payment-error" role="alert">{text[error]}</p>}
+    <h2 id="payment-title">{phase === 'payment' ? text.paymentTitle : terminalDetails?.label ?? text.checkoutTitle}</h2>
+    {(phase === 'submitting' || phase === 'waiting') && <>
+      <div className="checkout-waiting" role="status">
+        <span className="checkout-spinner" aria-hidden="true" />
+        <p>{phase === 'submitting' ? text.submittingOrder : text.reservingStock}</p>
+      </div>
+      {trackingError && phase === 'waiting' && <p className="payment-error" role="alert">{text.trackingError} {text.retryStatus}</p>}
+    </>}
+    {phase === 'error' && <p className="payment-error" role="alert">{text.checkoutError}</p>}
+    {terminalDetails && <p role="status">{terminalDetails.description}</p>}
+    {phase === 'payment' && <>
+      <p>{text.paymentDescription}</p>
+      {error && <p className="payment-error" role="alert">{text[error]}</p>}
+    </>}
     <div className="payment-actions">
-      <button type="button" disabled={busy || action === 'fail'} onClick={() => void choose('confirm')}>{busy && action === 'confirm' ? text.sending : text.pay}</button>
-      <button type="button" disabled={busy || action === 'confirm'} onClick={() => void choose('fail')}>{busy && action === 'fail' ? text.sending : text.cancelPayment}</button>
+      {phase === 'payment' ? <>
+        <button type="button" disabled={busy || action === 'fail'} onClick={() => void choose('confirm')}>{busy && action === 'confirm' ? text.sending : text.pay}</button>
+        <button type="button" disabled={busy || action === 'confirm'} onClick={() => void choose('fail')}>{busy && action === 'fail' ? text.sending : text.cancelPayment}</button>
+      </> : <button type="button" onClick={onClose}>{phase === 'submitting' || phase === 'waiting' ? text.continueBackground : text.close}</button>}
     </div>
   </dialog>
 }
 
-function OrderTracking({ orderId, onTerminal, lang }: { orderId: string, onTerminal: () => void, lang: Language }) {
+function useOrderTracking(orderId: string, onTerminal: () => void, onReserved: () => void) {
   const [order, setOrder] = useState<OrderStatus | null>(null)
-  const [error, setError] = useState(false)
-  const [paymentAccepted, setPaymentAccepted] = useState(false)
+  const [errorOrderId, setErrorOrderId] = useState('')
 
   useEffect(() => {
     if (!orderId) return
     let active = true
+    let reservationNotified = false
     let pollTimer: ReturnType<typeof setTimeout>
     let requestTimer: ReturnType<typeof setTimeout>
     let controller: AbortController
@@ -113,13 +133,17 @@ function OrderTracking({ orderId, onTerminal, lang }: { orderId: string, onTermi
         const updated = await fetchOrderStatus(orderId, controller.signal)
         if (!active) return
         setOrder(updated)
-        setError(false)
+        setErrorOrderId('')
+        if (updated.status === 'STOCK_RESERVED' && !reservationNotified) {
+          reservationNotified = true
+          onReserved()
+        }
         terminal = isTerminalOrderStatus(updated.status)
         if (terminal) onTerminal()
       } catch (reason) {
         if (!active) return
         console.error('Impossible de récupérer le statut de la commande.', reason)
-        setError(true)
+        setErrorOrderId(orderId)
       } finally {
         clearTimeout(requestTimer)
         if (active && !terminal) pollTimer = setTimeout(refresh, 5000)
@@ -133,13 +157,18 @@ function OrderTracking({ orderId, onTerminal, lang }: { orderId: string, onTermi
       clearTimeout(pollTimer)
       clearTimeout(requestTimer)
     }
-  }, [orderId, onTerminal])
+  }, [orderId, onTerminal, onReserved])
 
-  const currentOrder = order?.id === orderId ? order : null
+  return { order: order?.id === orderId ? order : null, error: !!orderId && errorOrderId === orderId }
+}
+
+function OrderTracking({ orderId, order, error, paymentAccepted, lang }: {
+  orderId: string, order: OrderStatus | null, error: boolean, paymentAccepted: boolean, lang: Language,
+}) {
   const text = copy[lang]
-  const details = currentOrder ? describeOrderStatus(currentOrder.status, lang) : null
-  const terminal = currentOrder ? isTerminalOrderStatus(currentOrder.status) : false
-  return <><section className="panel tracking-panel" aria-labelledby="tracking-title">
+  const details = order ? describeOrderStatus(order.status, lang) : null
+  const terminal = order ? isTerminalOrderStatus(order.status) : false
+  return <section className="panel tracking-panel" aria-labelledby="tracking-title">
     <div className="panel-heading tracking-heading">
       <div><span className="panel-eyebrow">{text.trackingEyebrow}</span><h2 id="tracking-title">{text.tracking}</h2></div>
     </div>
@@ -156,9 +185,6 @@ function OrderTracking({ orderId, onTerminal, lang }: { orderId: string, onTermi
       </>}
     </div>
   </section>
-  {currentOrder?.status === 'STOCK_RESERVED' && !paymentAccepted &&
-    <PaymentDialog orderId={orderId} lang={lang} onAccepted={() => setPaymentAccepted(true)} />}
-  </>
 }
 
 function App() {
@@ -169,18 +195,22 @@ function App() {
   const [shape, setShape] = useState('')
   const [pattern, setPattern] = useState('')
   const [inStock, setInStock] = useState(false)
-  const [cart, setCart] = useState<Record<string, number>>({ coquelicots: 1, 'nuit-etoilee': 1 })
+  const [cart, setCart] = useState<Record<string, number>>({})
   const [cartOpen, setCartOpen] = useState(true)
   const [theme, setTheme] = useState(getInitialTheme)
   const [products, setProducts] = useState<Product[]>([])
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [catalogAttempt, setCatalogAttempt] = useState(0)
   const [customerId, setCustomerId] = useState('')
-  const [checkoutState, setCheckoutState] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle')
+  const [checkoutState, setCheckoutState] = useState<CheckoutState>('idle')
   const [orderId, setOrderId] = useState('')
   const [trackingComplete, setTrackingComplete] = useState(true)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [paymentAccepted, setPaymentAccepted] = useState(false)
   const submitting = useRef(false)
   const setTrackingCompleteTrue = useCallback(() => setTrackingComplete(true), [])
+  const showPayment = useCallback(() => setDialogOpen(true), [])
+  const { order, error: trackingError } = useOrderTracking(orderId, setTrackingCompleteTrue, showPayment)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -234,7 +264,7 @@ function App() {
   function addToCart(product: Product) {
     if (submitting.current) return
     setCart((current) => ({ ...current, [product.id]: Math.min((current[product.id] ?? 0) + 1, product.stock) }))
-    if (checkoutState === 'success') setCheckoutState('idle')
+    if (checkoutState === 'success' && trackingComplete) setCheckoutState('idle')
     setCartOpen(true)
   }
 
@@ -251,6 +281,8 @@ function App() {
     event.preventDefault()
     if (submitting.current || !trackingComplete || !customerId.trim() || cartItems.length === 0 || catalogState !== 'ready' || unavailableCart || unsupportedCurrency) return
     submitting.current = true
+    setDialogOpen(true)
+    setPaymentAccepted(false)
     setCheckoutState('submitting')
     try {
       const request = createOrderRequest(customerId, cartItems, cart)
@@ -262,6 +294,7 @@ function App() {
     } catch (error) {
       console.error('Échec de la commande.', error)
       setCheckoutState('error')
+      setDialogOpen(true)
     } finally {
       submitting.current = false
     }
@@ -384,11 +417,14 @@ function App() {
             <p className="demo-caption">{text.stockCaption}</p>
           </section>}
 
-          <OrderTracking key={orderId} orderId={orderId} lang={lang} onTerminal={setTrackingCompleteTrue} />
+          <OrderTracking orderId={orderId} order={order} error={trackingError} paymentAccepted={paymentAccepted} lang={lang} />
           <p className="sidebar-note">{text.thanks}</p>
         </aside>
       </main>
       <footer className="site-footer"><span>🌻 &nbsp; AMK Factory</span><span>{text.footer}</span><span>© 2026 AMK Factory</span></footer>
+      {dialogOpen && <CheckoutDialog orderId={orderId} checkout={checkoutState} order={checkoutState === 'success' ? order : null}
+        trackingError={trackingError} lang={lang} onClose={() => setDialogOpen(false)}
+        onAccepted={() => { setPaymentAccepted(true); setDialogOpen(false) }} />}
     </div>
   )
 }

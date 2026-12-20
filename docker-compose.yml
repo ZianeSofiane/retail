@@ -1,6 +1,7 @@
 services:
   mongo:
     image: mongo:8
+    container_name: mongo
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
@@ -14,6 +15,7 @@ services:
 
   mongo-init:
     image: mongo:8
+    container_name: mongo-init
     depends_on:
       mongo:
         condition: service_healthy
@@ -27,12 +29,14 @@ services:
 
   mongo-express:
     image: mongo-express
+    container_name: mongo-express
     ports:
       - "8181:8081"
     environment:
       ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
 
   kafka:
     image: apache/kafka:4.1.1
@@ -51,6 +55,12 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
     networks:
       - kafka-network
 
@@ -63,12 +73,31 @@ services:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
     networks:
       - kafka-network
 
+  frontend:
+    profiles: ["services"]
+    container_name: front
+    build:
+      context: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_CATALOG_TARGET: http://catalog-service:8081
+      VITE_ORDER_TARGET: http://order-service:8083
+      VITE_PAYMENT_TARGET: http://payment-service:8084
+    depends_on:
+      - catalog-service
+      - inventory-service
+      - order-service
+      - payment-service
+
   catalog-service:
     profiles: ["services"]
+    container_name: catalog
     build:
       context: ./backend
       args:
@@ -84,6 +113,7 @@ services:
 
   inventory-service:
     profiles: ["services"]
+    container_name: inventory
     build:
       context: ./backend
       args:
@@ -102,6 +132,7 @@ services:
 
   order-service:
     profiles: ["services"]
+    container_name: order
     build:
       context: ./backend
       args:
@@ -120,6 +151,7 @@ services:
 
   payment-service:
     profiles: ["services"]
+    container_name: payment
     build:
       context: ./backend
       args:
@@ -138,6 +170,7 @@ services:
 
   notification-service:
     profiles: ["services"]
+    container_name: notification
     build:
       context: ./backend
       args:
@@ -152,6 +185,7 @@ services:
 
   analytics-service:
     profiles: ["services"]
+    container_name: analytics
     build:
       context: ./backend
       args:

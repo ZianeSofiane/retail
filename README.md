@@ -41,11 +41,14 @@ Products may omit the `attributes` object or either attribute. Demo attributes
 are illustrative and stored in `catalog.products.attributes`.
 
 The cart is held in browser memory. Checkout sends an order to the order
-service using an explicit customer ID. After checkout, the tracking card polls the order
+service using an explicit customer ID. A dialog appears while the order is sent
+and stock is reserved; the customer can continue in the background while
+tracking continues. Once reserved, the dialog offers payment choices.
+After checkout, the tracking card polls the order
 service for the latest order's current status every five seconds while the
 page remains open; it stops at a final status and does not display event history
-or persist across reloads. Once stock is reserved, a simulated payment dialog
-offers Pay or Cancel. A decision is saved to `payments.payments`; an outbox
+or persist across reloads. The simulated payment dialog offers Pay or Cancel.
+A decision is saved to `payments.payments`; an outbox
 dispatcher retries publication until Kafka acknowledges it. Repeating the same
 decision is safe; an opposite decision returns HTTP 409. Order tracking and
 stock release are asynchronous. Payment is simulated. Authentication, server-side price validation, checkout
@@ -60,7 +63,8 @@ with the system preference and saves the selected theme in local storage.
 ## Run locally
 
 Prerequisites: Docker and Docker Compose. To run services outside Docker, also
-install a JDK that supports Java 25. The frontend additionally requires Node.js.
+install a JDK that supports Java 25. Running the frontend outside Docker
+requires Node.js.
 
 Stop any previously running application services before the initial cutover.
 Start MongoDB as a single-node replica set and initialize it, then start Kafka
@@ -140,19 +144,24 @@ cd backend
 Run `inventory-service`, `order-service`, and `payment-service` in separate
 terminals for checkout; start them before placing orders. Use the other module
 names in the table to run additional services. Alternatively,
-build and run all six services in Docker alongside the infrastructure:
+build and run the frontend and all six services in Docker alongside the infrastructure:
 
 ```sh
 docker compose --profile services up --build -d
 ```
 
-Do not run the same service both locally and in Docker: their ports conflict.
+The Dockerized storefront is available at http://localhost:5173. It runs the
+Vite development server and proxies API requests to the Compose service names.
+Source files are included in the image; rebuild the frontend after changes with
+`docker compose --profile services up -d --build frontend`.
+
+Do not run the same service or frontend both locally and in Docker: their ports conflict.
 Each service exposes `/actuator/health` on its listed port, for example
 http://localhost:8081/actuator/health. MongoDB uses host port 27017, Kafka
 uses 9192, and Mongo Express uses 8181. Kafka also has a separate listener at
 `kafka:9092` for services on the Compose network.
 
-Start the frontend in a separate terminal:
+Alternatively, start the frontend locally in a separate terminal:
 
 ```sh
 cd frontend
