@@ -1,0 +1,288 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: retail-frontend
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 5173
+          envFrom:
+            - configMapRef:
+                name: retail-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: retail
+spec:
+  selector:
+    app: frontend
+  ports:
+    - port: 5173
+      targetPort: 5173
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-service
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: catalog-service
+  template:
+    metadata:
+      labels:
+        app: catalog-service
+    spec:
+      containers:
+        - name: catalog-service
+          image: retail-catalog-service
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_MONGODB_URI
+              value: "mongodb://mongodb:27017/catalog?directConnection=true"
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: retail-config
+            - secretRef:
+                name: retail-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-service
+  namespace: retail
+spec:
+  selector:
+    app: catalog-service
+  ports:
+    - port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-service
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventory-service
+  template:
+    metadata:
+      labels:
+        app: inventory-service
+    spec:
+      containers:
+        - name: inventory-service
+          image: retail-inventory-service
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_MONGODB_URI
+              value: "mongodb://mongodb:27017/inventory?directConnection=true"
+          ports:
+            - containerPort: 8082
+          envFrom:
+            - configMapRef:
+                name: retail-config
+            - secretRef:
+                name: retail-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-service
+  namespace: retail
+spec:
+  selector:
+    app: inventory-service
+  ports:
+    - port: 8082
+      targetPort: 8082
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: retail-order-service
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_MONGODB_URI
+              value: "mongodb://mongodb:27017/orders?directConnection=true"
+          ports:
+            - containerPort: 8083
+          envFrom:
+            - configMapRef:
+                name: retail-config
+            - secretRef:
+                name: retail-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  namespace: retail
+spec:
+  selector:
+    app: order-service
+  ports:
+    - port: 8083
+      targetPort: 8083
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-service
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment-service
+  template:
+    metadata:
+      labels:
+        app: payment-service
+    spec:
+      containers:
+        - name: payment-service
+          image: retail-payment-service
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_MONGODB_URI
+              value: "mongodb://mongodb:27017/payments?directConnection=true"
+          ports:
+            - containerPort: 8084
+          envFrom:
+            - configMapRef:
+                name: retail-config
+            - secretRef:
+                name: retail-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service
+  namespace: retail
+spec:
+  selector:
+    app: payment-service
+  ports:
+    - port: 8084
+      targetPort: 8084
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+    spec:
+      containers:
+        - name: notification-service
+          image: retail-notification-service
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_MONGODB_URI
+              value: "mongodb://mongodb:27017/notifications?directConnection=true"
+          ports:
+            - containerPort: 8085
+          envFrom:
+            - configMapRef:
+                name: retail-config
+            - secretRef:
+                name: retail-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: retail
+spec:
+  selector:
+    app: notification-service
+  ports:
+    - port: 8085
+      targetPort: 8085
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics-service
+  template:
+    metadata:
+      labels:
+        app: analytics-service
+    spec:
+      containers:
+        - name: analytics-service
+          image: retail-analytics-service
+          imagePullPolicy: Never
+          env:
+            - name: SPRING_MONGODB_URI
+              value: "mongodb://mongodb:27017/analytics?directConnection=true"
+          ports:
+            - containerPort: 8086
+          envFrom:
+            - configMapRef:
+                name: retail-config
+            - secretRef:
+                name: retail-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service
+  namespace: retail
+spec:
+  selector:
+    app: analytics-service
+  ports:
+    - port: 8086
+      targetPort: 8086
